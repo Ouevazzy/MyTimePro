@@ -5,6 +5,7 @@ import StoreKit
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable private var settings = UserSettings.shared
 
     // MARK: - State
@@ -15,8 +16,6 @@ struct SettingsView: View {
     @State private var showOfferCodeRedemption = false
     @State private var subscriptionErrorMessage: String?
     @State private var showResetAlert = false
-    @State private var animateWorkHours = false
-    @State private var animateAnnualDays = false
 
     // Export
     @State private var exportType: ExportType?
@@ -38,26 +37,37 @@ struct SettingsView: View {
             ScrollView {
                 VStack(spacing: DS.Spacing.lg) {
                     profileHeader
-                    subscriptionCard
-                    WorkTimeSettingsSection(
-                        settings: settings,
-                        activeSection: $activeSection,
-                        showConfetti: $showConfetti
-                    )
-                    DisplaySettingsSection(
-                        settings: settings,
-                        activeSection: $activeSection
-                    )
-                    FeaturesSettingsSection(activeSection: $activeSection)
-                    PrivacySettingsSection(activeSection: $activeSection)
-                    ExportSettingsSection(
-                        activeSection: $activeSection,
-                        exportType: $exportType,
-                        exportFormat: $exportFormat,
-                        userCompany: $userCompany
-                    )
-                    aboutCard
-                    resetCard
+                    SettingsGroup {
+                        subscriptionCard
+                        settingsDivider
+                        WorkTimeSettingsSection(
+                            settings: settings,
+                            activeSection: $activeSection,
+                            showConfetti: $showConfetti
+                        )
+                        settingsDivider
+                        DisplaySettingsSection(
+                            settings: settings,
+                            activeSection: $activeSection
+                        )
+                    }
+                    SettingsGroup {
+                        FeaturesSettingsSection(activeSection: $activeSection)
+                        settingsDivider
+                        PrivacySettingsSection(activeSection: $activeSection)
+                        settingsDivider
+                        ExportSettingsSection(
+                            activeSection: $activeSection,
+                            exportType: $exportType,
+                            exportFormat: $exportFormat,
+                            userCompany: $userCompany
+                        )
+                    }
+                    SettingsGroup {
+                        aboutCard
+                        settingsDivider
+                        resetCard
+                    }
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 30)
@@ -69,7 +79,7 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showDiagnostics) { DiagnosticsView() }
         .sheet(isPresented: $showPaywall) { PaywallView() }
-        .offerCodeRedemption(isPresented: $showOfferCodeRedemption) { result in
+        .offerCodeRedemption(options: [], isPresented: $showOfferCodeRedemption) { result in
             handleOfferCodeRedemption(result)
         }
         .sheet(item: $exportType) { type in
@@ -95,20 +105,21 @@ struct SettingsView: View {
         } message: {
             Text(subscriptionErrorMessage ?? "")
         }
-        .onAppear {
-            Task {
-                try? await Task.sleep(for: .milliseconds(400))
-                withAnimation(DS.Animation.appear) { animateWorkHours = true }
-                try? await Task.sleep(for: .milliseconds(300))
-                withAnimation(DS.Animation.appear) { animateAnnualDays = true }
-            }
-        }
     }
 
     // MARK: - Profile Header
 
+    private var settingsDivider: some View {
+        Divider()
+            .padding(.leading, DS.Spacing.lg + DS.IconSize.sectionHeader + DS.Spacing.md)
+    }
+
     private var profileHeader: some View {
-        VStack(spacing: DS.Spacing.md) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: DS.Spacing.md))
+            : AnyLayout(HStackLayout(spacing: DS.Spacing.md))
+
+        return VStack(spacing: DS.Spacing.md) {
             HStack(spacing: DS.Spacing.md) {
                 RoundedRectangle(cornerRadius: DS.Radius.medium)
                     .fill(LinearGradient(
@@ -136,20 +147,16 @@ struct SettingsView: View {
             .padding()
             .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: DS.Radius.card))
 
-            HStack(spacing: DS.Spacing.md) {
+            layout {
                 StatisticCard(
                     title: "settings.weeklyHours".localized,
-                    value: String(format: "%.1fh", settings.weeklyHours),
-                    icon: "clock.fill", color: .blue,
-                    iconBackground: .blue.opacity(0.2),
-                    animate: animateWorkHours
+                    value: settings.weeklyHours.formatted(.number.precision(.fractionLength(0...1))) + "time.hours.short".localized,
+                    icon: "clock.fill", color: .blue
                 )
                 StatisticCard(
                     title: "settings.annualVacationDays".localized,
                     value: "\(settings.annualVacationDays) \("time.days".localized)",
-                    icon: "sun.max.fill", color: .orange,
-                    iconBackground: .orange.opacity(0.2),
-                    animate: animateAnnualDays
+                    icon: "sun.max.fill", color: .orange
                 )
             }
         }
@@ -258,24 +265,9 @@ struct SettingsView: View {
 
                     redeemCodeButton
 
-                    // Restore purchases
-                    Button(action: {
-                        Task {
-                            await StoreManager.shared.restorePurchases()
-                        }
-                    }) {
-                        HStack(spacing: DS.Spacing.sm) {
-                            Image(systemName: "arrow.counterclockwise")
-                                .foregroundStyle(.blue)
-                            Text("paywall.restore".localized)
-                                .font(.subheadline)
-                            Spacer()
-                        }
+                    RestorePurchasesButton()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(DS.Spacing.md)
-                        .background(Color(.tertiarySystemGroupedBackground),
-                                    in: RoundedRectangle(cornerRadius: DS.Radius.medium))
-                    }
-                    .foregroundStyle(.primary)
                     .buttonStyle(.pressable)
                 }
 
@@ -295,7 +287,7 @@ struct SettingsView: View {
                     }
                     .foregroundStyle(.primary)
 
-                    Link(destination: URL(string: "https://ouevazzy.github.io/MyTimePro-Support/")!) {
+                    Link(destination: URL(string: "https://ouevazzy.github.io/MyTimePro-Support/privacy.html")!) {
                         HStack(spacing: DS.Spacing.xs) {
                             Image(systemName: "hand.raised.fill")
                                 .foregroundStyle(.green)
@@ -353,11 +345,14 @@ struct SettingsView: View {
         openURL(url)
     }
 
-    private func handleOfferCodeRedemption(_ result: Result<Void, Error>) {
+    private func handleOfferCodeRedemption(_ result: Result<VerificationResult<StoreKit.Transaction>, Error>) {
         switch result {
-        case .success:
+        case .success(let verification):
             Task { @MainActor in
-                await StoreManager.shared.refreshAfterExternalRedemption()
+                guard await StoreManager.shared.completeRedemption(verification) else {
+                    subscriptionErrorMessage = "paywall.error.verification".localized
+                    return
+                }
                 guard StoreManager.shared.isPro else { return }
 
                 withAnimation(DS.Animation.appear) {
@@ -497,25 +492,28 @@ struct SettingsView: View {
 
     private func resetAllData() {
         do {
-            let all = try modelContext.fetch(FetchDescriptor<WorkDay>())
-            for workDay in all { modelContext.delete(workDay) }
+            // ✅ Suppression en lot : pas de chargement de toute la base en mémoire
+            try modelContext.delete(model: WorkDay.self)
             try modelContext.save()
             settings.resetToDefaults()
+            // ✅ Les stats en cache ne survivent pas au reset
+            StatsCache.shared.invalidateAll()
             SiriSummaryCacheService().refresh(using: modelContext)
         } catch {
-            ErrorManager.shared.handleDataError("Erreur suppression: \(error.localizedDescription)")
+            modelContext.rollback()
+            ErrorManager.shared.handleDataError("error.deletion".localized(error.localizedDescription))
         }
     }
 
     private func openPrivacyPolicy() {
-        guard let url = URL(string: "https://ouevazzy.github.io/MyTimePro-Support/") else { return }
+        guard let url = URL(string: "https://ouevazzy.github.io/MyTimePro-Support/privacy.html") else { return }
         openURL(url)
     }
 
     private func sendSupportEmail() {
         let version = Bundle.main.appVersionString
-        let subject = "Support WorkTimer"
-        let body = "Bonjour,\n\nDécrivez votre problème ici.\n\nVersion: \(version)\n"
+        let subject = "settings.support.mail.subject".localized
+        let body = "settings.support.mail.body".localized(version)
         let enc = CharacterSet.urlQueryAllowed
         guard let url = URL(string: "mailto:timeflowpro@gmail.com?subject=\(subject.addingPercentEncoding(withAllowedCharacters: enc) ?? "")&body=\(body.addingPercentEncoding(withAllowedCharacters: enc) ?? "")") else { return }
         openURL(url)
@@ -525,5 +523,7 @@ struct SettingsView: View {
 // MARK: - Preview
 
 #Preview {
-    SettingsView().modelContainer(for: WorkDay.self, inMemory: true)
+    NavigationStack {
+        SettingsView().modelContainer(for: WorkDay.self, inMemory: true)
+    }
 }

@@ -5,6 +5,11 @@ class FirstLaunchManager {
     var showFirstSyncInfo = false
     
     init() {
+        guard !ProcessInfo.processInfo.arguments.contains("UI_TESTING") else {
+            showFirstSyncInfo = false
+            return
+        }
+
         // Vérifier si c'est une première installation ou réinstallation
         let hasCompletedFirstSync = UserDefaults.standard.bool(forKey: "hasCompletedFirstSync")
         let isReinstallation = UserDefaults.standard.bool(forKey: "isReinstallation")
@@ -31,10 +36,10 @@ struct FirstLaunchInfoView: View {
     @Environment(\.colorScheme) var colorScheme
     
     private let features: [(icon: String, title: String, description: String, colors: [Color])] = [
-        ("clock.badge.checkmark", "Suivi du temps", "Enregistrez facilement vos heures de travail, pauses et heures supplémentaires", [.blue, .cyan]),
-        ("calendar.badge.clock", "Gestion des congés", "Suivez vos congés, RTT et absences en un coup d'œil", [.orange, .yellow]),
-        ("icloud.fill", "Synchronisation iCloud", "Vos données sont synchronisées et sécurisées sur tous vos appareils", [.purple, .pink]),
-        ("chart.bar.fill", "Statistiques détaillées", "Analysez vos heures avec des graphiques et rapports exportables", [.green, .mint])
+        ("clock.badge.checkmark", "firstLaunch.time.title".localized, "firstLaunch.time.text".localized, [.blue, .cyan]),
+        ("calendar.badge.clock", "firstLaunch.leave.title".localized, "firstLaunch.leave.text".localized, [.orange, .yellow]),
+        ("icloud.fill", "firstLaunch.icloud.title".localized, "firstLaunch.icloud.text".localized, [.purple, .pink]),
+        ("chart.bar.fill", "firstLaunch.stats.title".localized, "firstLaunch.stats.text".localized, [.green, .mint])
     ]
     
     var body: some View {
@@ -56,10 +61,10 @@ struct FirstLaunchInfoView: View {
                 // Header
                 HStack {
                     Spacer()
-                    Button("Passer") {
+                    Button("firstLaunch.skip".localized) {
                         isPresented = false
                     }
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                     .padding()
                 }
                 
@@ -98,13 +103,13 @@ struct FirstLaunchInfoView: View {
                     }
                 }) {
                     HStack(spacing: 8) {
-                        Text(currentPage < features.count - 1 ? "Suivant" : "Commencer")
+                        Text(currentPage < features.count - 1 ? "firstLaunch.next".localized : "firstLaunch.start".localized)
                             .fontWeight(.semibold)
                         
                         Image(systemName: currentPage < features.count - 1 ? "arrow.right" : "checkmark")
                             .font(.system(size: 14, weight: .bold))
                     }
-                        .foregroundColor(.white)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .background(
@@ -112,9 +117,9 @@ struct FirstLaunchInfoView: View {
                             colors: features[currentPage].colors,
                             startPoint: .leading,
                             endPoint: .trailing
-                        )
+                        ),
+                        in: RoundedRectangle(cornerRadius: 16)
                     )
-                    .cornerRadius(16)
                     .shadow(color: features[currentPage].colors[0].opacity(0.2), radius: 4, x: 0, y: 2)
                 }
                 .buttonStyle(.pressable)
@@ -167,7 +172,7 @@ struct FirstLaunchInfoView: View {
             // Description
             Text(feature.description)
                 .font(.body)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 40)
                 .fixedSize(horizontal: false, vertical: true)

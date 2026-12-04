@@ -4,19 +4,24 @@ import SwiftUI
 final class UserSettings {
     
     // MARK: - Singleton
-    static let shared = UserSettings()
+    static let shared = UserSettings(store: .default)
     
     // MARK: - iCloud Store
-    private let iCloudStore = NSUbiquitousKeyValueStore.default
+    private let iCloudStore: NSUbiquitousKeyValueStore?
     
     // MARK: - Enum pour les clés
     private enum Keys {
         static let weeklyHours = "weeklyHours"
         static let workingDays = "workingDays"
         static let standardDailyHours = "standardDailyHours"
+        static let dailyHoursByWeekday = "dailyHoursByWeekday"
+        static let useCustomDailyHours = "useCustomDailyHours"
         static let annualVacationDays = "annualVacationDays"
         
         static let useDecimalHours = "useDecimalHours"
+        static let hourlyRate = "hourlyRate"
+        static let showLiveTimer = "showLiveTimer"
+        static let holidayRegionID = "holidayRegionID"
         static let hasLaunchedBefore = "hasLaunchedBefore"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
         
@@ -29,10 +34,52 @@ final class UserSettings {
         static let initialVacationDays = "initialVacationDays"
     }
     
+    private struct PreviousContract: Codable {
+        let endDay: Int // Exclusive local calendar date, YYYYMMDD.
+        let hours: [Double]
+        let rate: Double
+    }
+
+    private var previousContracts: [PreviousContract] = []
+    private static let historyKey = "workContractHistory.v1"
+
+    private func dayKey(_ date: Date, calendar: Calendar = .current) -> Int {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+    }
+
+    var latestContractStart: Date {
+        guard let key = previousContracts.last?.endDay else { return .distantPast }
+        return Calendar.current.date(from: DateComponents(year: key / 10000, month: key / 100 % 100, day: key % 100)) ?? .distantPast
+    }
+
+    func editContract(effective date: Date, _ edit: () -> Void) {
+        let key = dayKey(date)
+        guard key >= (previousContracts.last?.endDay ?? 0) else { return }
+        func hours() -> [Double] {
+            (0..<7).map { Self.expectedHours(weekdayIndex: $0, useCustom: useCustomDailyHours,
+                dailyHours: dailyHoursByWeekday, workingDays: workingDays, standardDailyHours: standardDailyHours) }
+        }
+        let previous = PreviousContract(endDay: key, hours: hours(), rate: hourlyRate)
+        edit()
+        guard previous.hours != hours() || previous.rate != hourlyRate else { return }
+        if previousContracts.last?.endDay != key {
+            previousContracts.append(previous)
+            if let data = try? JSONEncoder().encode(previousContracts) {
+                iCloudStore?.set(data, forKey: Self.historyKey)
+            }
+        }
+    }
+
+    func hourlyRate(for date: Date) -> Double {
+        let key = dayKey(date)
+        return previousContracts.first { key < $0.endDay }?.rate ?? hourlyRate
+    }
+
     // MARK: - Paramètres de temps de travail
     var weeklyHours: Double {
         didSet {
-            iCloudStore.set(weeklyHours, forKey: Keys.weeklyHours)
+            iCloudStore?.set(weeklyHours, forKey: Keys.weeklyHours)
             updateDailyHours()
         }
     }
@@ -42,7 +89,7 @@ final class UserSettings {
             guard workingDays != oldValue else { return }
             do {
                 let encoded = try JSONEncoder().encode(workingDays)
-                iCloudStore.set(encoded, forKey: Keys.workingDays)
+                iCloudStore?.set(encoded, forKey: Keys.workingDays)
             } catch {
                 AppLogger.error("Failed to encode workingDays", category: AppLogger.general, error: error)
             }
@@ -52,72 +99,125 @@ final class UserSettings {
     
     var standardDailyHours: Double {
         didSet {
-            iCloudStore.set(standardDailyHours, forKey: Keys.standardDailyHours)
+            iCloudStore?.set(standardDailyHours, forKey: Keys.standardDailyHours)
+        }
+    }
+
+    /// Heures cibles par jour de la semaine (index 0 = lundi … 6 = dimanche).
+    /// Source de vérité quand `useCustomDailyHours == true`. 0 = jour non travaillé.
+    var dailyHoursByWeekday: [Double] {
+        didSet {
+            let normalized = Self.normalizedWeek(dailyHoursByWeekday)
+            if normalized != dailyHoursByWeekday {
+                dailyHoursByWeekday = normalized
+                return
+            }
+            guard dailyHoursByWeekday != oldValue else { return }
+            if let encoded = try? JSONEncoder().encode(dailyHoursByWeekday) {
+                iCloudStore?.set(encoded, forKey: Keys.dailyHoursByWeekday)
+            }
+            if useCustomDailyHours { syncDerivedFromDailyHours() }
+        }
+    }
+
+    /// Active la saisie d'heures cibles différentes selon le jour de la semaine.
+    var useCustomDailyHours: Bool {
+        didSet {
+            guard useCustomDailyHours != oldValue else { return }
+            iCloudStore?.set(useCustomDailyHours, forKey: Keys.useCustomDailyHours)
+            if useCustomDailyHours {
+                syncDerivedFromDailyHours()
+            } else {
+                updateDailyHours()
+            }
         }
     }
     
     var annualVacationDays: Int {
         didSet {
-            iCloudStore.set(annualVacationDays, forKey: Keys.annualVacationDays)
+            iCloudStore?.set(annualVacationDays, forKey: Keys.annualVacationDays)
         }
     }
     
     // MARK: - Paramètres de gestion des vacances
     var vacationStartDate: Date {
         didSet {
-            iCloudStore.set(vacationStartDate.timeIntervalSince1970, forKey: Keys.vacationStartDate)
+            iCloudStore?.set(vacationStartDate.timeIntervalSince1970, forKey: Keys.vacationStartDate)
         }
     }
     
     var initialVacationDays: Double {
         didSet {
-            iCloudStore.set(initialVacationDays, forKey: Keys.initialVacationDays)
+            iCloudStore?.set(initialVacationDays, forKey: Keys.initialVacationDays)
         }
     }
     
     // MARK: - Préférences d'affichage
     var useDecimalHours: Bool {
         didSet {
-            iCloudStore.set(useDecimalHours, forKey: Keys.useDecimalHours)
+            iCloudStore?.set(useDecimalHours, forKey: Keys.useDecimalHours)
+        }
+    }
+
+    // MARK: - Rémunération
+    /// Taux horaire brut. 0 = désactivé (aucun calcul de rémunération affiché).
+    var hourlyRate: Double {
+        didSet {
+            iCloudStore?.set(hourlyRate, forKey: Keys.hourlyRate)
+        }
+    }
+
+    /// Affiche la carte chronomètre sur l'accueil. L'utilisateur peut la masquer
+    /// s'il saisit uniquement ses heures à la main.
+    var showLiveTimer: Bool {
+        didSet {
+            iCloudStore?.set(showLiveTimer, forKey: Keys.showLiveTimer)
         }
     }
     
+    /// Région des jours fériés suisses (`SwissHolidayRegion.rawValue`), vide si aucune.
+    var holidayRegionID: String {
+        didSet {
+            iCloudStore?.set(holidayRegionID, forKey: Keys.holidayRegionID)
+        }
+    }
+
     // MARK: - État de l'application
     var hasCompletedOnboarding: Bool {
         didSet {
-            iCloudStore.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding)
+            iCloudStore?.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding)
         }
     }
     
     // MARK: - Dernières heures utilisées
     var lastStartTime: Date {
         get {
-            let timeInterval = iCloudStore.double(forKey: Keys.lastStartTimeInterval)
-            return timeInterval == 0 ? Date() : Date(timeIntervalSince1970: timeInterval)
+            let timeInterval = iCloudStore?.double(forKey: Keys.lastStartTimeInterval) ?? 0
+            return timeInterval == 0 ? defaultStartTime : Date(timeIntervalSince1970: timeInterval)
         }
         set {
-            iCloudStore.set(newValue.timeIntervalSince1970, forKey: Keys.lastStartTimeInterval)
+            iCloudStore?.set(newValue.timeIntervalSince1970, forKey: Keys.lastStartTimeInterval)
         }
     }
     
     var lastEndTime: Date {
         get {
-            let timeInterval = iCloudStore.double(forKey: Keys.lastEndTimeInterval)
-            return timeInterval == 0 ? Date() : Date(timeIntervalSince1970: timeInterval)
+            let timeInterval = iCloudStore?.double(forKey: Keys.lastEndTimeInterval) ?? 0
+            return timeInterval == 0 ? defaultEndTime : Date(timeIntervalSince1970: timeInterval)
         }
         set {
-            iCloudStore.set(newValue.timeIntervalSince1970, forKey: Keys.lastEndTimeInterval)
+            iCloudStore?.set(newValue.timeIntervalSince1970, forKey: Keys.lastEndTimeInterval)
         }
     }
 
     /// Dernière durée de pause utilisée (en secondes). Par défaut 3600 (1h).
     var lastBreakDuration: TimeInterval {
         get {
-            let value = iCloudStore.double(forKey: Keys.lastBreakDuration)
+            let value = iCloudStore?.double(forKey: Keys.lastBreakDuration) ?? 0
             return value > 0 ? value : 3600
         }
         set {
-            iCloudStore.set(newValue, forKey: Keys.lastBreakDuration)
+            iCloudStore?.set(newValue, forKey: Keys.lastBreakDuration)
         }
     }
     
@@ -125,21 +225,36 @@ final class UserSettings {
     private let defaultWeeklyHours: Double = 41.0
     private let defaultWorkingDays: [Bool] = [true, true, true, true, true, false, false]
     private let defaultDailyHours: Double = 8.0
+    private let defaultDailyHoursByWeekday: [Double] = [8.2, 8.2, 8.2, 8.2, 8.2, 0, 0]
     private let defaultVacationDays: Int = 25
     private let defaultVacationStartDate: Date = Calendar.current.date(from: DateComponents(year: Calendar.current.component(.year, from: Date()), month: 1, day: 1)) ?? Date()
     private let defaultInitialVacationDays: Double = 0.0
+
+    private var defaultStartTime: Date {
+        Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date()) ?? Date()
+    }
+
+    private var defaultEndTime: Date {
+        Calendar.current.date(bySettingHour: 17, minute: 0, second: 0, of: Date()) ?? Date()
+    }
     
     // MARK: - Initialisation privée (Singleton)
-    private init() {
+    init(store: NSUbiquitousKeyValueStore?) {
+        self.iCloudStore = store
         self.weeklyHours         = defaultWeeklyHours
         self.workingDays         = defaultWorkingDays
         self.standardDailyHours  = defaultDailyHours
+        self.dailyHoursByWeekday = defaultDailyHoursByWeekday
+        self.useCustomDailyHours = false
         self.annualVacationDays  = defaultVacationDays
         self.vacationStartDate   = defaultVacationStartDate
         self.initialVacationDays = defaultInitialVacationDays
         self.useDecimalHours     = false
+        self.hourlyRate          = 0.0
+        self.showLiveTimer       = true
+        self.holidayRegionID     = ""
         self.hasCompletedOnboarding = false
-        
+
         // Charger les valeurs sauvegardées d'iCloud
         loadFromiCloud()
         
@@ -147,6 +262,7 @@ final class UserSettings {
         updateDailyHours()
         
         // Observer les changements iCloud depuis d'autres appareils
+        guard let iCloudStore else { return }
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(iCloudStoreDidChangeExternally(_:)),
@@ -159,19 +275,27 @@ final class UserSettings {
     
     // MARK: - Méthodes privées
     private func loadFromiCloud() {
-        if iCloudStore.object(forKey: Keys.weeklyHours) != nil {
-            self.weeklyHours = iCloudStore.double(forKey: Keys.weeklyHours)
+        guard let iCloudStore else { return }
+        previousContracts = iCloudStore.data(forKey: Self.historyKey)
+            .flatMap { try? JSONDecoder().decode([PreviousContract].self, from: $0) } ?? []
+        // Setters also maintain derived values. Capture all inputs before any
+        // setter can overwrite the custom weekday hours during startup.
+        let stored = iCloudStore.dictionaryRepresentation
+        let savedWeek = (stored[Keys.dailyHoursByWeekday] as? Data).flatMap {
+            try? JSONDecoder().decode([Double].self, from: $0)
         }
-        
-        if let data = iCloudStore.data(forKey: Keys.workingDays),
-           let decoded = try? JSONDecoder().decode([Bool].self, from: data) {
-            self.workingDays = decoded
+        if let value = stored[Keys.weeklyHours] as? Double { weeklyHours = value }
+        if let data = stored[Keys.workingDays] as? Data,
+           let decoded = try? JSONDecoder().decode([Bool].self, from: data), decoded.count == 7 {
+            workingDays = decoded
         }
-        
-        if iCloudStore.object(forKey: Keys.standardDailyHours) != nil {
-            self.standardDailyHours = iCloudStore.double(forKey: Keys.standardDailyHours)
+        if let value = stored[Keys.standardDailyHours] as? Double { standardDailyHours = value }
+        useCustomDailyHours = stored[Keys.useCustomDailyHours] as? Bool ?? false
+        if useCustomDailyHours, let savedWeek {
+            dailyHoursByWeekday = Self.normalizedWeek(savedWeek)
+            syncDerivedFromDailyHours()
         }
-        
+
         if iCloudStore.object(forKey: Keys.annualVacationDays) != nil {
             let raw = Int(iCloudStore.longLong(forKey: Keys.annualVacationDays))
             self.annualVacationDays = max(0, min(365, raw))
@@ -189,6 +313,13 @@ final class UserSettings {
         }
         
         self.useDecimalHours = iCloudStore.bool(forKey: Keys.useDecimalHours)
+        if iCloudStore.object(forKey: Keys.hourlyRate) != nil {
+            self.hourlyRate = max(0, iCloudStore.double(forKey: Keys.hourlyRate))
+        }
+        if iCloudStore.object(forKey: Keys.showLiveTimer) != nil {
+            self.showLiveTimer = iCloudStore.bool(forKey: Keys.showLiveTimer)
+        }
+        self.holidayRegionID = iCloudStore.string(forKey: Keys.holidayRegionID) ?? ""
         self.hasCompletedOnboarding = iCloudStore.bool(forKey: Keys.hasCompletedOnboarding)
     }
     
@@ -206,20 +337,106 @@ final class UserSettings {
         } else {
             standardDailyHours = 0
         }
+
+        // En mode uniforme, refléter la valeur calculée sur chaque jour travaillé
+        // pour que l'éditeur « par jour » démarre sur l'horaire réel de l'utilisateur.
+        if !useCustomDailyHours {
+            let mirrored = workingDays.map { $0 ? standardDailyHours : 0 }
+            let normalized = Self.normalizedWeek(mirrored)
+            if dailyHoursByWeekday != normalized {
+                dailyHoursByWeekday = normalized
+            }
+        }
+    }
+
+    /// En mode « par jour », recale les valeurs dérivées (jours travaillés, total
+    /// hebdomadaire et moyenne quotidienne) à partir des heures saisies par jour.
+    private func syncDerivedFromDailyHours() {
+        let week = Self.normalizedWeek(dailyHoursByWeekday)
+        let newWorkingDays = week.map { $0 > 0 }
+        if workingDays != newWorkingDays {
+            workingDays = newWorkingDays
+        }
+        let total = week.reduce(0, +)
+        if weeklyHours != total {
+            weeklyHours = total
+        } else {
+            updateDailyHours()
+        }
+    }
+
+    /// Garantit un tableau de 7 valeurs comprises entre 0 et 24 heures.
+    static func normalizedWeek(_ values: [Double]) -> [Double] {
+        var week = values.map { value -> Double in
+            guard value.isFinite else { return 0 }
+            return max(0, min(24, value))
+        }
+        if week.count < 7 {
+            week.append(contentsOf: Array(repeating: 0, count: 7 - week.count))
+        } else if week.count > 7 {
+            week = Array(week.prefix(7))
+        }
+        return week
+    }
+
+    /// Index de jour de semaine façon app : 0 = lundi … 6 = dimanche. Pur, testable.
+    static func weekdayIndex(for date: Date, calendar: Calendar = .current) -> Int {
+        let weekday = calendar.component(.weekday, from: date)
+        return weekday == 1 ? 6 : weekday - 2
+    }
+
+    /// Décision pure des heures attendues pour un index de jour donné.
+    /// Extraite pour être testable sans l'état du singleton.
+    static func expectedHours(
+        weekdayIndex index: Int,
+        useCustom: Bool,
+        dailyHours: [Double],
+        workingDays: [Bool],
+        standardDailyHours: Double
+    ) -> Double {
+        guard index >= 0 && index < 7 else { return 0 }
+        if useCustom {
+            return normalizedWeek(dailyHours)[index]
+        }
+        guard index < workingDays.count else { return 0 }
+        return workingDays[index] ? standardDailyHours : 0
+    }
+
+    /// Heures de travail attendues pour la date donnée, selon le mode actif.
+    /// Comportement identique au précédent en mode uniforme.
+    func expectedDailyHours(for date: Date, calendar: Calendar = .current) -> Double {
+        let key = dayKey(date, calendar: calendar)
+        if let previous = previousContracts.first(where: { key < $0.endDay }) {
+            return previous.hours[Self.weekdayIndex(for: date, calendar: calendar)]
+        }
+        return Self.expectedHours(
+            weekdayIndex: Self.weekdayIndex(for: date, calendar: calendar),
+            useCustom: useCustomDailyHours,
+            dailyHours: dailyHoursByWeekday,
+            workingDays: workingDays,
+            standardDailyHours: standardDailyHours
+        )
     }
     
     // MARK: - Méthodes publiques
     func resetToDefaults() {
+        previousContracts = []
+        iCloudStore?.removeObject(forKey: Self.historyKey)
         weeklyHours = defaultWeeklyHours
         workingDays = defaultWorkingDays
         standardDailyHours = defaultDailyHours
+        useCustomDailyHours = false
+        dailyHoursByWeekday = defaultDailyHoursByWeekday
         annualVacationDays = defaultVacationDays
         vacationStartDate = defaultVacationStartDate
         initialVacationDays = defaultInitialVacationDays
         useDecimalHours = false
+        hourlyRate = 0.0
+        showLiveTimer = true
+        holidayRegionID = ""
         hasCompletedOnboarding = false
-        lastStartTime = Date()
-        lastEndTime = Date()
+        lastStartTime = defaultStartTime
+        lastEndTime = defaultEndTime
         lastBreakDuration = 3600
 
         // iOS 26: synchronize() supprimé — le système gère la sync automatiquement
@@ -238,6 +455,16 @@ final class UserSettings {
         }
     }
     
+    /// Indique si le calcul de rémunération est actif (taux horaire défini).
+    var isHourlyRateEnabled: Bool { hourlyRate > 0 }
+
+    /// Formate un montant dans la devise locale (séparée du taux horaire,
+    /// réutilisable pour bonus, gains, etc.).
+    func formatCurrency(_ amount: Double) -> String {
+        amount.formatted(.currency(code: Locale.current.currency?.identifier ?? "EUR")
+            .precision(.fractionLength(0...2)))
+    }
+
     func formatHours(_ hours: Double) -> String {
         if useDecimalHours {
             return String(format: "%.2f", hours)

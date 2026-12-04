@@ -66,6 +66,8 @@ struct WorkDaysListView: View {
     @State private var filteredWorkDays: [WorkDay] = []
     @State private var groupedWorkDays: [Date: [WorkDay]] = [:]
     @State private var workDaySections: [WorkDayListSection] = []
+    @State private var readFailed = false
+    @State private var lastLoadedMonth: WorkDayMonthSelection?
     @State private var isFilteringData = false
     @State private var cachedMonthlyStats: (totalHours: Double, overtimeSeconds: Int, totalBonus: Double) = (0, 0, 0)
     @State private var loadTask: Task<Void, Never>?
@@ -101,20 +103,27 @@ struct WorkDaysListView: View {
         VStack(spacing: 0) {
             monthNavigationHeader
             
-            if !isSearching {
+            if !isSearching && (!readFailed || visibleMonth == lastLoadedMonth) {
                 MonthlyStatsHeader(stats: cachedMonthlyStats)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
 
+            if readFailed {
+                Text("workdays.readError".localized)
+                Button("action.retry".localized) { filterWorkDaysAsync() }
+            }
             if isFilteringData {
                 ProgressView("loading".localized)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if readFailed && (lastLoadedMonth != visibleMonth || noResults) {
+                Spacer()
             } else if noResults {
                 emptyStateView
             } else {
                 workDaysList
             }
         }
+        .accessibilityIdentifier("workdays.content")
         .dsScreenBackground(.blue)
         .navigationTitle("workDay.title".localized)
         .searchable(
@@ -191,9 +200,7 @@ struct WorkDaysListView: View {
                 performBatchDelete()
             }
         } message: {
-            let count = selectedWorkDays.count
-            let plural = count > 1 ? "delete.confirm.days".localized : "delete.confirm.day".localized
-            Text("delete.confirm.message".localized(count, plural))
+            Text("delete.confirm.message".localized(selectedWorkDays.count))
         }
         .sheet(isPresented: $showingFilters) {
             NavigationStack {
@@ -275,9 +282,8 @@ struct WorkDaysListView: View {
                             .foregroundStyle(.blue)
                             .padding(.horizontal, DS.Spacing.sm)
                             .padding(.vertical, DS.Spacing.xs)
-                            .dsGlassSurface(cornerRadius: DS.Radius.medium, interactive: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.glass)
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
                 }
             }
@@ -309,6 +315,8 @@ struct WorkDaysListView: View {
                 Section(header: CustomSectionHeader(
                     date: formatSectionDate(dateKey),
                     isToday: isToday(dateKey),
+                    entryCount: days.count,
+                    dailyOvertimeSeconds: days.reduce(0) { $0 + $1.overtimeSeconds },
                     isEditMode: isEditMode,
                     isSelected: selectedDates.contains(dateKey),
                     onToggleSelection: {
@@ -318,11 +326,14 @@ struct WorkDaysListView: View {
                     ForEach(days) { workDay in
                         WorkDayRow(
                             workDay: workDay,
+                            showsOvertime: days.count == 1,
                             isSelected: selectedWorkDays.contains(workDay.id),
                             isEditMode: isEditMode
                         )
                         .equatable()
                         .contentShape(Rectangle())
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
                         .onTapGesture {
                             if isEditMode {
                                 toggleSelection(for: workDay)
@@ -341,7 +352,7 @@ struct WorkDaysListView: View {
                         }
                         .padding(.horizontal, DS.Spacing.md)
                         .padding(.vertical, DS.Spacing.sm)
-                        .dsGlassSurface(cornerRadius: DS.Radius.medium)
+                        .dsContentSurface(cornerRadius: DS.Radius.medium)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -482,6 +493,8 @@ struct WorkDaysListView: View {
                     return
                 }
 
+                readFailed = false
+                lastLoadedMonth = requestedMonth
                 monthWorkDays = filtered
                 cachedMonthlyStats = monthlyStats(from: filtered)
                 applyCurrentFilters(to: filtered)
@@ -491,11 +504,7 @@ struct WorkDaysListView: View {
 
             } catch {
                 AppLogger.error("WorkDays fetch failed", category: AppLogger.general, error: error)
-                self.monthWorkDays = []
-                self.filteredWorkDays = []
-                self.groupedWorkDays = [:]
-                self.workDaySections = []
-                self.cachedMonthlyStats = (0, 0, 0)
+                self.readFailed = true
                 self.isFilteringData = false
             }
         }
@@ -615,6 +624,7 @@ struct WorkDaysListView: View {
     /// Exécute la suppression par lot des journées sélectionnées
     private func performBatchDelete() {
         let workDaysToDelete = filteredWorkDays.filter { selectedWorkDays.contains($0.id) }
+        let affectedDates = workDaysToDelete.map(\.date)
 
         for workDay in workDaysToDelete {
             StatsCache.shared.onWorkDayDeleted(workDay)
@@ -623,6 +633,7 @@ struct WorkDaysListView: View {
         
         // Sauvegarde du contexte
         do {
+            _ = try WorkDay.reconcileDailyOvertime(in: modelContext, for: affectedDates)
             try modelContext.save()
             SiriSummaryCacheService().refresh(using: modelContext)
             
@@ -637,6 +648,7 @@ struct WorkDaysListView: View {
             filterWorkDaysAsync()
             
         } catch {
+            modelContext.rollback()
             ErrorManager.shared.handle(error, context: "BatchDeleteWorkDays")
         }
     }
@@ -644,11 +656,13 @@ struct WorkDaysListView: View {
     /// Supprime un WorkDay
     private func deleteWorkDay(_ workDay: WorkDay) {
         let workDayID = workDay.id
+        let affectedDate = workDay.date
         StatsCache.shared.onWorkDayDeleted(workDay)
         modelContext.delete(workDay)
         
         // Sauvegarde du contexte
         do {
+            _ = try WorkDay.reconcileDailyOvertime(in: modelContext, for: [affectedDate])
             try modelContext.save()
             SiriSummaryCacheService().refresh(using: modelContext)
             
@@ -658,6 +672,7 @@ struct WorkDaysListView: View {
             applyCurrentFilters(to: monthWorkDays)
             
         } catch {
+            modelContext.rollback()
             ErrorManager.shared.handle(error, context: "DeleteWorkDay")
         }
     }
@@ -719,6 +734,8 @@ struct WorkDaysListView: View {
 struct CustomSectionHeader: View {
     let date: String
     let isToday: Bool
+    var entryCount: Int = 1
+    var dailyOvertimeSeconds: Int = 0
     var isEditMode: Bool = false
     var isSelected: Bool = false
     var onToggleSelection: (() -> Void)? = nil
@@ -751,12 +768,29 @@ struct CustomSectionHeader: View {
             }
             
             Spacer()
+
+            if entryCount > 1 {
+                Label("workDays.entries.count".localized(entryCount), systemImage: "rectangle.stack.fill")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                let formattedBalance = WorkTimeCalculations.formattedSecondsTruncated(dailyOvertimeSeconds)
+                Label(
+                    dailyOvertimeSeconds > 0 ? "+\(formattedBalance)" : formattedBalance,
+                    systemImage: dailyOvertimeSeconds >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill"
+                )
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(dailyOvertimeSeconds >= 0 ? Color.green : Color.red)
+                .accessibilityLabel("stats.overtimeHours".localized)
+            }
         }
     }
 }
 
 struct WorkDayRow: View, Equatable {
     let workDay: WorkDay
+    var showsOvertime: Bool = true
     var isSelected: Bool = false
     var isEditMode: Bool = false
 
@@ -764,6 +798,7 @@ struct WorkDayRow: View, Equatable {
     static func == (lhs: WorkDayRow, rhs: WorkDayRow) -> Bool {
         lhs.workDay.id == rhs.workDay.id &&
         lhs.workDay.modifiedAt == rhs.workDay.modifiedAt &&
+        lhs.showsOvertime == rhs.showsOvertime &&
         lhs.isSelected == rhs.isSelected &&
         lhs.isEditMode == rhs.isEditMode
     }
@@ -800,7 +835,7 @@ struct WorkDayRow: View, Equatable {
 
                     Spacer()
 
-                    if workDay.type == .work && workDay.overtimeSeconds != 0 {
+                    if showsOvertime && workDay.type == .work && workDay.overtimeSeconds != 0 {
                         Text(workDay.formattedOvertimeHours)
                             .foregroundStyle(workDay.overtimeSeconds > 0 ? Color.green : Color.red)
                             .font(.system(.callout, design: .rounded))
@@ -881,36 +916,6 @@ struct MonthlyStatsHeader: View {
         .padding(.horizontal)
         .padding(.vertical, DS.Spacing.sm)
         .background(Color(.secondarySystemGroupedBackground))
-    }
-}
-
-struct StatItem: View {
-    let title: String
-    let value: String
-    let icon: String
-    let color: Color
-    @Environment(\.colorScheme) var colorScheme
-    
-    var body: some View {
-        VStack(spacing: 6) {
-            // Icône style Apple Settings
-            Image(systemName: icon)
-                .font(.system(size: DS.Font.iconSmall, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: DS.IconSize.inline, height: DS.IconSize.inline)
-                .background(color, in: RoundedRectangle(cornerRadius: DS.IconRadius.inline))
-
-            Text(value)
-                .font(.system(.subheadline, design: .rounded))
-                .fontWeight(.semibold)
-                .foregroundStyle(.primary)
-            
-            Text(title)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 4)
     }
 }
 

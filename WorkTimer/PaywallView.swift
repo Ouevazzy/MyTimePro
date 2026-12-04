@@ -9,6 +9,7 @@ struct PaywallView: View {
     @State private var showOfferCodeRedemption = false
     @State private var showSuccess = false
     @State private var errorMessage: String?
+    @State private var pendingMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -18,6 +19,7 @@ struct PaywallView: View {
                     featuresList
                     planPicker
                     purchaseButton
+                    trialTerms
                     redeemCodeButton
                     restoreButton
                     legalLinks
@@ -47,7 +49,17 @@ struct PaywallView: View {
             } message: {
                 Text(errorMessage ?? "")
             }
-            .offerCodeRedemption(isPresented: $showOfferCodeRedemption) { result in
+            // Achat en attente d'approbation (« Demander à acheter », validation
+            // bancaire) : feedback explicite au lieu d'un échec silencieux.
+            .alert("paywall.purchase.pending.title".localized, isPresented: Binding(
+                get: { pendingMessage != nil },
+                set: { if !$0 { pendingMessage = nil } }
+            )) {
+                Button("OK") { pendingMessage = nil }
+            } message: {
+                Text(pendingMessage ?? "")
+            }
+            .offerCodeRedemption(options: [], isPresented: $showOfferCodeRedemption) { result in
                 handleOfferCodeRedemption(result)
             }
         }
@@ -68,6 +80,7 @@ struct PaywallView: View {
                 Image(systemName: "star.fill")
                     .font(.system(size: 36))
                     .foregroundStyle(.white)
+                    .accessibilityHidden(true)
             }
             .shadow(color: .orange.opacity(0.3), radius: 12, y: 6)
 
@@ -89,32 +102,65 @@ struct PaywallView: View {
             PaywallFeatureRow(icon: "doc.fill", color: .green,
                               title: "paywall.feature.export.title".localized,
                               subtitle: "paywall.feature.export.subtitle".localized)
+            PaywallFeatureRow(icon: "signature", color: .green,
+                              title: "timesheet.title".localized,
+                              subtitle: "paywall.feature.timesheet.subtitle".localized)
             PaywallFeatureRow(icon: "chart.bar.fill", color: .blue,
                               title: "paywall.feature.charts.title".localized,
                               subtitle: "paywall.feature.charts.subtitle".localized)
+            PaywallFeatureRow(icon: "star.fill", color: .yellow,
+                              title: "swissHolidays.title".localized,
+                              subtitle: "paywall.feature.holidays.subtitle".localized)
+            PaywallFeatureRow(icon: "checklist", color: .orange,
+                              title: "entryCheck.title".localized,
+                              subtitle: "paywall.feature.entryCheck.subtitle".localized)
             PaywallFeatureRow(icon: "mic.fill", color: .purple,
                               title: "paywall.feature.siri.title".localized,
                               subtitle: "paywall.feature.siri.subtitle".localized)
         }
         .padding()
-        .dsGlassSurface(cornerRadius: DS.Radius.card)
+        .dsContentSurface(cornerRadius: DS.Radius.card)
     }
 
     // MARK: - Plan picker
 
     private var planPicker: some View {
         VStack(spacing: DS.Spacing.sm) {
-            if store.products.isEmpty {
+            switch store.productsState {
+            case .loading:
                 ProgressView("paywall.loading".localized)
                     .frame(maxWidth: .infinity)
                     .padding()
-            } else {
+
+            case .failed:
+                // Échec de chargement : message + bouton réessayer au lieu
+                // d'un spinner infini.
+                VStack(spacing: DS.Spacing.md) {
+                    Image(systemName: "wifi.exclamationmark")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+
+                    Text("paywall.error.loadFailed".localized)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+
+                    Button("paywall.retry".localized) {
+                        Task { await store.loadProducts() }
+                    }
+                    .buttonStyle(.glass)
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+
+            case .loaded:
                 ForEach(store.products, id: \.id) { product in
                     PlanCard(
                         product: product,
                         isSelected: selectedID == product.id,
                         badge: planBadge(for: product.id),
-                        detail: planDetail(for: product)
+                        detail: planDetail(for: product),
+                        trial: store.trialDuration(for: product).map { "paywall.trial.free".localized($0) }
                     ) {
                         withAnimation(DS.Animation.micro) { selectedID = product.id }
                     }
@@ -142,6 +188,22 @@ struct PaywallView: View {
         .buttonStyle(.glassProminent)
         .tint(.orange)
         .disabled(isPurchasing || store.products.isEmpty)
+        .accessibilityIdentifier("paywall.purchase")
+    }
+
+    /// Prix après l'essai, toujours lisible à côté du bouton.
+    @ViewBuilder
+    private var trialTerms: some View {
+        if let product = selectedProduct, let trial = store.trialDuration(for: product) {
+            Text("paywall.trial.terms".localized(trial, product.displayPrice, periodLabel(for: product.id)))
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("paywall.trial.terms")
+        }
+    }
+
+    private var selectedProduct: Product? {
+        store.products.first { $0.id == selectedID }
     }
 
     private var redeemCodeButton: some View {
@@ -180,8 +242,11 @@ struct PaywallView: View {
     }
 
     private var purchaseLabel: String {
-        guard let product = store.products.first(where: { $0.id == selectedID }) else {
+        guard let product = selectedProduct else {
             return "paywall.purchase.choosePlan".localized
+        }
+        if store.trialDuration(for: product) != nil {
+            return "paywall.trial.button".localized
         }
         let format = product.id == StoreManager.lifetimeID
             ? "paywall.purchase.lifetime".localized
@@ -192,12 +257,7 @@ struct PaywallView: View {
     // MARK: - Footer
 
     private var restoreButton: some View {
-        Button("paywall.restore".localized) {
-            Task {
-                await store.restorePurchases()
-                if store.isPro { dismiss() }
-            }
-        }
+        RestorePurchasesButton { dismiss() }
         .font(.footnote)
         .foregroundStyle(.secondary)
     }
@@ -205,7 +265,7 @@ struct PaywallView: View {
     private var legalLinks: some View {
         HStack(spacing: DS.Spacing.md) {
             Link("paywall.legal.privacy".localized,
-                 destination: URL(string: "https://ouevazzy.github.io/MyTimePro-Support/")!)
+                 destination: URL(string: "https://ouevazzy.github.io/MyTimePro-Support/privacy.html")!)
             Text("·").foregroundStyle(.tertiary)
             Link("paywall.legal.terms".localized,
                  destination: URL(string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")!)
@@ -217,13 +277,23 @@ struct PaywallView: View {
     private var legalNote: some View {
         Text(selectedID == StoreManager.lifetimeID
              ? "paywall.legal.lifetime".localized
-             : "paywall.legal.subscription".localized)
+             : subscriptionLegal)
             .font(.caption2)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
     }
 
+    private var subscriptionLegal: String {
+        let legal = "paywall.legal.subscription".localized
+        guard let product = selectedProduct, store.trialDuration(for: product) != nil else { return legal }
+        return "paywall.trial.legal".localized + " " + legal
+    }
+
     // MARK: - Helpers
+
+    private func periodLabel(for id: String) -> String {
+        id == StoreManager.monthlyID ? "paywall.plan.perMonth".localized : "paywall.plan.perYear".localized
+    }
 
     private func planBadge(for id: String) -> String? {
         switch id {
@@ -245,22 +315,33 @@ struct PaywallView: View {
         isPurchasing = true
         defer { isPurchasing = false }
         do {
-            try await store.purchase(product)
-            if store.isPro {
-                showSuccess = true
-                try? await Task.sleep(for: .seconds(2))
-                dismiss()
+            switch try await store.purchase(product) {
+            case .success:
+                if store.isPro {
+                    showSuccess = true
+                    try? await Task.sleep(for: .seconds(2))
+                    dismiss()
+                }
+            case .pending:
+                pendingMessage = "paywall.purchase.pending.message".localized
+            case .cancelled:
+                break
+            case .verificationFailed:
+                errorMessage = "paywall.error.verification".localized
             }
         } catch {
             errorMessage = "paywall.error.purchase".localized
         }
     }
 
-    private func handleOfferCodeRedemption(_ result: Result<Void, Error>) {
+    private func handleOfferCodeRedemption(_ result: Result<VerificationResult<StoreKit.Transaction>, Error>) {
         switch result {
-        case .success:
+        case .success(let verification):
             Task { @MainActor in
-                await store.refreshAfterExternalRedemption()
+                guard await store.completeRedemption(verification) else {
+                    errorMessage = "paywall.error.verification".localized
+                    return
+                }
                 if store.isPro {
                     showSuccess = true
                     try? await Task.sleep(for: .seconds(2))
@@ -281,6 +362,7 @@ private struct PlanCard: View {
     let isSelected: Bool
     let badge: String?
     let detail: String?
+    let trial: String?
     let action: () -> Void
 
     var body: some View {
@@ -290,6 +372,7 @@ private struct PlanCard: View {
                     .font(.title3)
                     .foregroundStyle(isSelected ? Color.orange : Color.secondary)
                     .animation(DS.Animation.micro, value: isSelected)
+                    .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: DS.Spacing.sm) {
@@ -305,6 +388,10 @@ private struct PlanCard: View {
                     }
                     if let detail {
                         Text(detail)
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let trial {
+                        Text(trial)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -327,10 +414,12 @@ private struct PlanCard: View {
                             .stroke(isSelected ? Color.orange : Color.clear, lineWidth: 2)
                     )
             )
-            .dsGlassSurface(cornerRadius: DS.Radius.card, interactive: true)
+            .dsContentSurface(cornerRadius: DS.Radius.card)
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: isSelected)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var planTitle: String {
@@ -367,6 +456,7 @@ struct PaywallFeatureRow: View {
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 30)
                 .background(color, in: RoundedRectangle(cornerRadius: DS.IconRadius.inline))
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.subheadline).fontWeight(.medium)
@@ -378,10 +468,42 @@ struct PaywallFeatureRow: View {
             Image(systemName: "checkmark")
                 .font(.caption).fontWeight(.bold)
                 .foregroundStyle(.green)
+                .accessibilityHidden(true)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
 #Preview {
     PaywallView()
+}
+
+struct RestorePurchasesButton: View {
+    var onSuccess: () -> Void = {}
+    @State private var restoring = false
+    @State private var message: String?
+
+    var body: some View {
+        Button {
+            restoring = true
+            Task {
+                let result = await StoreManager.shared.restorePurchases()
+                restoring = false
+                switch result {
+                case .restored: onSuccess()
+                case .noPurchase: message = "paywall.restore.none".localized
+                case .failed(let error): message = error
+                }
+            }
+        } label: {
+            if restoring { ProgressView() }
+            else { Label("paywall.restore".localized, systemImage: "arrow.counterclockwise") }
+        }
+        .disabled(restoring)
+        .alert("paywall.restore".localized, isPresented: Binding(
+            get: { message != nil }, set: { if !$0 { message = nil } }
+        )) {
+            Button("OK") { message = nil }
+        } message: { Text(message ?? "") }
+    }
 }
