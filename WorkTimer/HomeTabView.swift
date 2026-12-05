@@ -86,15 +86,6 @@ struct HomeTabView: View {
                     isStartYear: isCurrentYearStartYear
                 )
                 .cardAppear(index: 4, animate: animateCards, reduceMotion: reduceMotion)
-
-                statsCard(
-                    title: "stats.year".localized(selectedYear),
-                    icon: "calendar",
-                    color: .blue,
-                    stats: yearlyStats,
-                    showMissing: false
-                )
-                .cardAppear(index: 5, animate: animateCards, reduceMotion: reduceMotion)
             }
             .padding(.horizontal)
             .padding(.top, DS.Spacing.sm)
@@ -160,8 +151,10 @@ struct HomeTabView: View {
                     .contentTransition(.numericText(countsDown: !isPositive))
             }
 
-            Text("stats.year".localized(selectedYear))
+            // Les heures de l'année vont ici : plus de carte « Année » en double en bas de l'écran.
+            Text("home.hero.yearWorked".localized(String(selectedYear), WorkTimeCalculations.formattedHoursRounded(yearlyStats.totalHours)))
                 .font(.caption)
+                .monospacedDigit()
                 .foregroundStyle(DS.Colors.secondaryText)
         }
         .frame(maxWidth: .infinity)
@@ -358,6 +351,11 @@ private struct VacationSection: View {
 
     @State private var showVacationsView = false
 
+    /// Aucun droit annuel ni solde de départ : la barre et le solde n'ont pas de sens.
+    private var isConfigured: Bool {
+        stats.annual + stats.carryIn > 0
+    }
+
     private var usageProgress: Double {
         let total = stats.annual + stats.carryIn
         return total > 0 ? min(1.0, stats.used / total) : 0
@@ -371,6 +369,62 @@ private struct VacationSection: View {
                 color: .orange
             )
 
+            if isConfigured {
+                configuredContent
+            } else {
+                notConfiguredContent
+            }
+
+            Divider()
+
+            // Bouton détails
+            Button {
+                showVacationsView = true
+            } label: {
+                HStack {
+                    Text("action.viewDetails".localized)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding()
+        .dsContentSurface(cornerRadius: DS.Radius.card)
+        .sheet(isPresented: $showVacationsView) {
+            VacationsView()
+        }
+    }
+
+    /// Solde non réglé : on invite à saisir les jours de congé, et on montre seulement les jours pris.
+    @ViewBuilder
+    private var notConfiguredContent: some View {
+        Text("vacation.notConfigured".localized)
+            .font(.subheadline)
+            .foregroundStyle(DS.Colors.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+
+        Button {
+            NotificationCenter.default.post(name: .openSettingsTab, object: nil)
+        } label: {
+            Label("vacation.setUp".localized, systemImage: "gearshape")
+                .font(.subheadline.weight(.semibold))
+        }
+        .buttonStyle(.bordered)
+        .tint(.orange)
+        .accessibilityIdentifier("vacationSetUpButton")
+
+        if stats.used > 0 {
+            Divider()
+            statRow("vacation.used".localized, value: stats.used, color: .orange)
+        }
+    }
+
+    @ViewBuilder
+    private var configuredContent: some View {
             // Barre de progression
             VStack(alignment: .leading, spacing: DS.Spacing.sm) {
                 ProgressView(value: usageProgress)
@@ -378,11 +432,11 @@ private struct VacationSection: View {
                     .animation(DS.Animation.progress, value: usageProgress)
 
                 HStack {
-                    Text(String(format: "vacation.daysUsed".localized, stats.used))
+                    Text("vacation.daysUsed".localized(stats.used))
                         .font(.caption)
                         .foregroundStyle(DS.Colors.secondaryText)
                     Spacer()
-                    Text(String(format: "vacation.daysOfTotal".localized, stats.used, stats.annual + stats.carryIn))
+                    Text("vacation.daysOfTotal".localized(stats.used, stats.annual + stats.carryIn))
                         .font(.caption)
                         .foregroundStyle(DS.Colors.secondaryText)
                 }
@@ -413,29 +467,6 @@ private struct VacationSection: View {
                     value: stats.remaining,
                     color: DS.Colors.balance(stats.remaining),
                     bold: true)
-
-            Divider()
-
-            // Bouton détails
-            Button {
-                showVacationsView = true
-            } label: {
-                HStack {
-                    Text("action.viewDetails".localized)
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .padding()
-        .dsContentSurface(cornerRadius: DS.Radius.card)
-        .sheet(isPresented: $showVacationsView) {
-            VacationsView()
-        }
     }
 
     private func statRow(_ title: String, value: Double, color: Color, bold: Bool = false) -> some View {
@@ -451,14 +482,14 @@ private struct VacationSection: View {
     }
 
     private func formatDaysValue(_ days: Double) -> String {
-        String(format: "%.1f %@", days, "time.days.short".localized)
+        days.decimalText(1) + " " + "time.days.short".localized
     }
 
     /// Convertit un nombre de jours en heures formatées
     private func formatDaysAsHours(_ days: Double) -> String {
         let hours = days * UserSettings.shared.standardDailyHours
         if UserSettings.shared.useDecimalHours {
-            return String(format: "%.1f%@", hours, "time.hours.short".localized)
+            return hours.decimalText(1) + "time.hours.short".localized
         } else {
             let totalMinutes = Int(round(hours * 60))
             let h = abs(totalMinutes / 60)

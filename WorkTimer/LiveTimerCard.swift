@@ -59,6 +59,9 @@ struct LiveTimerCard: View {
                         }
                     )
                 }
+                // Deux lignes et un sélecteur : la mi-hauteur suffit.
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
             }
         }
     }

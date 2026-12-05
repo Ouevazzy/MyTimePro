@@ -16,21 +16,33 @@ import SwiftData
 struct DayTypeBadge: View {
     let type: WorkDayType
 
+    var body: some View {
+        CalendarPill(text: type.localizedName, color: type.color)
+    }
+}
+
+/// Capsule colorée d'une cellule : type d'absence, ou heures d'une journée de travail.
+struct CalendarPill: View {
+    let text: String
+    let color: Color
+    /// Fond neutre (heures) plutôt que teinté (absences), pour que les absences ressortent.
+    var neutralBackground: Bool = false
+
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        Text(type.localizedName)
+        Text(text)
             .font(.caption2)
             .fontWeight(.semibold)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .foregroundStyle(reduceTransparency ? Color.white : type.color)
+            .foregroundStyle(reduceTransparency ? Color.white : color)
             .padding(.horizontal, 4)
             .padding(.vertical, 2)
             .frame(maxWidth: .infinity)
             .background(
-                type.color.opacity(reduceTransparency ? 1.0 : (colorScheme == .dark ? 0.30 : 0.20)),
+                (neutralBackground ? Color.secondary : color).opacity(reduceTransparency ? 1.0 : neutralBackground ? (colorScheme == .dark ? 0.22 : 0.12) : (colorScheme == .dark ? 0.30 : 0.20)),
                 in: RoundedRectangle(cornerRadius: 5, style: .continuous)
             )
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -54,6 +66,19 @@ struct ImprovedCalendarCell: View {
     private var workDay: WorkDay? { workDays.first }
     private var entryCount: Int { workDays.count }
     private var totalHours: Double { workDays.reduce(0) { $0 + $1.totalHours } }
+    private var overtimeSeconds: Int { workDays.reduce(0) { $0 + $1.overtimeSeconds } }
+    /// Journée de travail ordinaire : pas d'étiquette « Travail », seulement les heures.
+    private var isPlainWork: Bool { workDays.allSatisfy { $0.type == .work } }
+
+    /// Vert si la journée dépasse l'horaire, rouge si elle est en dessous, neutre sinon.
+    private var balanceColor: Color {
+        overtimeSeconds > 0 ? DS.Colors.positive : overtimeSeconds < 0 ? DS.Colors.negative : DS.Colors.work
+    }
+
+    private var hoursPill: some View {
+        CalendarPill(text: WorkTimeCalculations.formattedHoursTruncated(totalHours), color: balanceColor, neutralBackground: true)
+            .monospacedDigit()
+    }
 
     private var typeRepresentatives: [WorkDay] {
         var seenTypes = Set<String>()
@@ -109,7 +134,11 @@ struct ImprovedCalendarCell: View {
                     .accessibilityHidden(true)
                 case .stack:
                     HStack(spacing: 2) {
-                        DayTypeBadge(type: workDay.type)
+                        if isPlainWork {
+                            hoursPill
+                        } else {
+                            DayTypeBadge(type: workDay.type)
+                        }
                         if entryCount > 1 {
                             Text("+\(entryCount - 1)")
                                 .font(.caption2.weight(.semibold))
@@ -119,8 +148,17 @@ struct ImprovedCalendarCell: View {
                     .padding(.horizontal, 2)
                 case .details:
                     VStack(spacing: 1) {
-                        DayTypeBadge(type: workDay.type)
-                        if totalHours > 0 {
+                        if isPlainWork {
+                            hoursPill
+                            if entryCount > 1 {
+                                Text("+\(entryCount - 1)")
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(DS.Colors.secondaryText)
+                            }
+                        } else {
+                            DayTypeBadge(type: workDay.type)
+                        }
+                        if !isPlainWork && totalHours > 0 {
                             Text(WorkTimeCalculations.formattedHoursTruncated(totalHours))
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(DS.Colors.secondaryText)

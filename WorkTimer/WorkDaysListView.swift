@@ -303,30 +303,29 @@ struct WorkDaysListView: View {
         }
         .padding(.vertical, DS.Spacing.sm)
         .padding(.horizontal)
-        .background(.regularMaterial)
+        // Même fond que la liste : pas de bande grise sur fond noir en mode sombre.
+        .background(Color(.systemGroupedBackground))
     }
 
     private var workDaysList: some View {
         List {
             ForEach(workDaySections) { section in
-                let dateKey = section.date
                 let days = section.days
 
-                Section(header: CustomSectionHeader(
-                    date: formatSectionDate(dateKey),
-                    isToday: isToday(dateKey),
-                    entryCount: days.count,
-                    dailyOvertimeSeconds: days.reduce(0) { $0 + $1.overtimeSeconds },
+                Section(header: WeekSectionHeader(
+                    weekStart: section.date,
+                    totalHours: days.reduce(0) { $0 + $1.totalHours },
+                    overtimeSeconds: days.reduce(0) { $0 + $1.overtimeSeconds },
                     isEditMode: isEditMode,
-                    isSelected: selectedDates.contains(dateKey),
+                    isSelected: !days.isEmpty && days.allSatisfy { selectedWorkDays.contains($0.id) },
                     onToggleSelection: {
-                        toggleDateSelection(dateKey, days)
+                        toggleWeekSelection(days)
                     }
                 )) {
                     ForEach(days) { workDay in
                         WorkDayRow(
                             workDay: workDay,
-                            showsOvertime: days.count == 1,
+                            showsOvertime: true,
                             isSelected: selectedWorkDays.contains(workDay.id),
                             isEditMode: isEditMode
                         )
@@ -350,17 +349,13 @@ struct WorkDaysListView: View {
                                 Label("action.delete".localized, systemImage: "trash")
                             }
                         }
-                        .padding(.horizontal, DS.Spacing.md)
-                        .padding(.vertical, DS.Spacing.sm)
-                        .dsContentSurface(cornerRadius: DS.Radius.medium)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .refreshable {
             // Rafraîchir les données
@@ -552,10 +547,15 @@ struct WorkDaysListView: View {
 
         let grouped = Dictionary(grouping: workDays) { dayOnly(from: $0.date) }
         groupedWorkDays = grouped
-        workDaySections = grouped.keys.sorted(by: >).map { date in
+        // Sections par semaine : on voit plus de jours à l'écran et le total de chaque semaine.
+        let calendar = Calendar.current
+        let byWeek = Dictionary(grouping: workDays) { workDay in
+            calendar.dateInterval(of: .weekOfYear, for: workDay.date)?.start ?? dayOnly(from: workDay.date)
+        }
+        workDaySections = byWeek.keys.sorted(by: >).map { weekStart in
             WorkDayListSection(
-                date: date,
-                days: grouped[date, default: []].sorted { $0.date > $1.date }
+                date: weekStart,
+                days: byWeek[weekStart, default: []].sorted { $0.date > $1.date }
             )
         }
     }
@@ -603,6 +603,18 @@ struct WorkDaysListView: View {
         }
     }
     
+    /// Sélectionne ou désélectionne toutes les entrées d'une semaine.
+    private func toggleWeekSelection(_ workDays: [WorkDay]) {
+        let allSelected = workDays.allSatisfy { selectedWorkDays.contains($0.id) }
+        for workDay in workDays {
+            if allSelected {
+                selectedWorkDays.remove(workDay.id)
+            } else {
+                selectedWorkDays.insert(workDay.id)
+            }
+        }
+    }
+
     /// Gère la sélection/désélection d'une journée entière
     private func toggleDateSelection(_ date: Date, _ workDays: [WorkDay]) {
         // Vérifier si la date est déjà sélectionnée
@@ -731,6 +743,67 @@ struct WorkDaysListView: View {
 
 // MARK: - Custom Views
 
+/// En-tête d'une semaine : numéro, dates, total des heures et solde.
+struct WeekSectionHeader: View {
+    let weekStart: Date
+    let totalHours: Double
+    let overtimeSeconds: Int
+    var isEditMode: Bool = false
+    var isSelected: Bool = false
+    var onToggleSelection: (() -> Void)? = nil
+
+    private var weekNumber: Int {
+        Calendar.current.component(.weekOfYear, from: weekStart)
+    }
+
+    private var rangeText: String {
+        let end = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
+        return "\(weekStart.formatted(.dateTime.day().month(.abbreviated))) – \(end.formatted(.dateTime.day().month(.abbreviated)))"
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DS.Spacing.sm) {
+            if isEditMode {
+                Button {
+                    onToggleSelection?()
+                } label: {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? .blue : .gray)
+                        .font(.title3)
+                }
+                .transition(.scale.combined(with: .opacity))
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text("workDays.week.title".localized(weekNumber))
+                    .font(.headline)
+                    .foregroundStyle(Color.primary)
+                Text(rangeText)
+                    .font(.caption)
+                    .foregroundStyle(DS.Colors.secondaryText)
+            }
+
+            Spacer()
+
+            Text(WorkTimeCalculations.formattedHoursTruncated(totalHours))
+                .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(Color.primary)
+
+            if overtimeSeconds != 0 {
+                let balance = WorkTimeCalculations.formattedSecondsTruncated(overtimeSeconds)
+                Text(overtimeSeconds > 0 ? "+\(balance)" : balance)
+                    .font(.system(.subheadline, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(overtimeSeconds > 0 ? Color.green : Color.red)
+                    .accessibilityLabel("stats.overtimeHours".localized)
+            }
+        }
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct CustomSectionHeader: View {
     let date: String
     let isToday: Bool
@@ -803,6 +876,25 @@ struct WorkDayRow: View, Equatable {
         lhs.isEditMode == rhs.isEditMode
     }
 
+    private var isToday: Bool {
+        Calendar.current.isDateInToday(workDay.date)
+    }
+
+    /// « 7:15 – 16:30 · Pause 1h00 · note » : ce qu'on vérifie d'un coup d'œil.
+    private var detailText: String? {
+        var parts: [String] = []
+        if let start = workDay.startTime, let end = workDay.endTime {
+            parts.append("\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))")
+            if workDay.type == .work && workDay.breakDuration > 0 {
+                parts.append("timer.breakLabel".localized(WorkTimeCalculations.formattedTimeInterval(workDay.breakDuration)))
+            }
+        }
+        if let note = workDay.note, !note.isEmpty {
+            parts.append(note)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     var body: some View {
         HStack(spacing: DS.Spacing.md) {
             if isEditMode {
@@ -812,15 +904,27 @@ struct WorkDayRow: View, Equatable {
                     .animation(DS.Animation.micro, value: isSelected)
             }
 
-            // Badge icône type (style Apple Settings)
-            Image(systemName: workDay.type.icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(workDay.type.color, in: RoundedRectangle(cornerRadius: 7))
+            // Jour de la semaine et numéro du jour
+            VStack(spacing: 0) {
+                Text(workDay.date.formatted(.dateTime.weekday(.abbreviated)))
+                    .font(.caption2.weight(.semibold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(isToday ? Color.blue : DS.Colors.secondaryText)
+                Text(workDay.date.formatted(.dateTime.day()))
+                    .font(.system(.title3, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(isToday ? Color.blue : Color.primary)
+            }
+            .frame(width: 40)
+
+            // Liseré de la couleur du type : les absences ressortent sans badge
+            Capsule()
+                .fill(workDay.type.color)
+                .frame(width: 3)
+                .padding(.vertical, 2)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: DS.Spacing.sm) {
                     if workDay.type == .work {
                         Text(workDay.formattedTotalHours)
@@ -828,15 +932,21 @@ struct WorkDayRow: View, Equatable {
                             .fontWeight(.medium)
                             .monospacedDigit()
                     } else {
-                        Text(workDay.type.localizedName)
-                            .font(.body)
-                            .fontWeight(.medium)
+                        // HStack plutôt que Label : dans une List, Label agrandit l'icône.
+                        HStack(spacing: 6) {
+                            Image(systemName: workDay.type.icon)
+                                .font(.subheadline.weight(.semibold))
+                                .accessibilityHidden(true)
+                            Text(workDay.type.localizedName)
+                                .font(.body.weight(.medium))
+                        }
+                        .foregroundStyle(workDay.type.color)
                     }
 
                     Spacer()
 
                     if showsOvertime && workDay.type == .work && workDay.overtimeSeconds != 0 {
-                        Text(workDay.formattedOvertimeHours)
+                        Text((workDay.overtimeSeconds > 0 ? "+" : "") + workDay.formattedOvertimeHours)
                             .foregroundStyle(workDay.overtimeSeconds > 0 ? Color.green : Color.red)
                             .font(.system(.callout, design: .rounded))
                             .fontWeight(.medium)
@@ -844,22 +954,22 @@ struct WorkDayRow: View, Equatable {
                     }
 
                     if workDay.bonusAmount > 0 {
-                        Text("+" + String(format: "%.0f", workDay.bonusAmount))
+                        Text("+" + (workDay.bonusAmount).decimalText(0))
                             .foregroundStyle(Color.orange)
                             .font(.callout)
                             .fontWeight(.medium)
                     }
                 }
 
-                if let note = workDay.note, !note.isEmpty {
-                    Text(note)
+                if let detail = detailText {
+                    Text(detail)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
         }
-        .padding(.vertical, DS.Spacing.xs)
+        .padding(.vertical, 2)
         .background(isSelected ? Color.blue.opacity(0.08) : Color.clear)
         .animation(DS.Animation.micro, value: isSelected)
     }
@@ -900,7 +1010,7 @@ struct MonthlyStatsHeader: View {
                 Divider()
                     .frame(height: 16)
                 Label {
-                    Text(String(format: "%.0f", stats.totalBonus))
+                    Text((stats.totalBonus).decimalText(0))
                         .font(.system(.subheadline, design: .rounded))
                         .fontWeight(.semibold)
                         .foregroundStyle(.orange)
@@ -913,9 +1023,9 @@ struct MonthlyStatsHeader: View {
 
             Spacer()
         }
-        .padding(.horizontal)
+        .padding(.horizontal, DS.Spacing.lg)
         .padding(.vertical, DS.Spacing.sm)
-        .background(Color(.secondarySystemGroupedBackground))
+        .background(Color(.systemGroupedBackground))
     }
 }
 

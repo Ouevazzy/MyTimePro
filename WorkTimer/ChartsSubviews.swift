@@ -139,7 +139,7 @@ struct MonthlyChartView: View {
                     AxisMarks(position: .leading)
                 }
                 .frame(height: chartHeight)
-                .accessibilityLabel("charts.accessibility.monthly".localized(selectedYear))
+                .accessibilityLabel("charts.accessibility.monthly".localized(String(selectedYear)))
                 .animation(reduceMotion ? nil : DS.Animation.progress, value: animate)
 
                 // Légende
@@ -308,7 +308,7 @@ struct ChartsSummaryView: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 summaryCard(
                     title: "stats.totalHours".localized,
-                    value: String(format: "%.1f%@", summary.totalHours, "time.hours.short".localized),
+                    value: summary.totalHours.decimalText(1) + "time.hours.short".localized,
                     icon: "clock.fill",
                     color: .blue
                 )
@@ -329,7 +329,7 @@ struct ChartsSummaryView: View {
 
                 summaryCard(
                     title: "charts.averagePerDay".localized,
-                    value: String(format: "%.1f%@", summary.averageHours, "time.hours.short".localized),
+                    value: summary.averageHours.decimalText(1) + "time.hours.short".localized,
                     icon: "chart.line.uptrend.xyaxis",
                     color: .orange
                 )

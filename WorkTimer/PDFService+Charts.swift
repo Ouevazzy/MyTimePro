@@ -70,7 +70,7 @@ extension PDFService {
                 }()
             ]
             
-            let valueText = String(format: "%.1f", month.hours)
+            let valueText = (month.hours).decimalText(1, locale: reportLocale)
             valueText.draw(in: CGRect(x: barX, y: barY - 15, width: barWidth, height: 12), withAttributes: valueAttributes)
         }
     }
@@ -204,7 +204,7 @@ extension PDFService {
                 }()
             ]
             
-            let valueText = String(format: "%.1f", month.overtime)
+            let valueText = (month.overtime).decimalText(1, locale: reportLocale)
             let valueY = month.overtime >= 0 ? y - 15 : y + 5
             valueText.draw(in: CGRect(x: x - 15, y: valueY, width: 30, height: 12), withAttributes: valueAttributes)
         }

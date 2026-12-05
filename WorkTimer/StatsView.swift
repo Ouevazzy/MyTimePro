@@ -23,8 +23,16 @@ struct StatsView: View {
     @State private var yearlyStats: YearStats = .empty
     @State private var monthlyStats: [MonthStats] = []
 
+    @State private var showCharts = false
+    @State private var showPaywall = false
+
+    /// Du plus récent au plus ancien : le mois en cours est en haut.
     private var activeMonthlyStats: [MonthStats] {
-        monthlyStats.filter(\.hasActivity)
+        monthlyStats.filter(\.hasActivity).sorted { $0.month > $1.month }
+    }
+
+    private var chartPoints: [StatsOvertimeChart.Point] {
+        StatsOvertimeChart.points(year: selectedYear, months: monthlyStats)
     }
 
     private var summaryColumns: [GridItem] {
@@ -42,6 +50,13 @@ struct StatsView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DS.Spacing.lg) {
                     annualSummary
+
+                    if !activeMonthlyStats.isEmpty && !chartPoints.isEmpty {
+                        StatsOvertimeChart(points: chartPoints) {
+                            if StoreManager.shared.isPro { showCharts = true } else { showPaywall = true }
+                        }
+                        .equatable()
+                    }
 
                     if activeMonthlyStats.isEmpty {
                         EmptyStateView(
@@ -103,6 +118,14 @@ struct StatsView: View {
         .task(id: StatsLoadIdentity(year: selectedYear, revision: statsRevision)) {
             loadStats(for: selectedYear)
         }
+        .sheet(isPresented: $showCharts) {
+            NavigationStack {
+                ChartsView().environment(\.modelContext, modelContext)
+            }
+        }
+        .sheet(isPresented: $showPaywall) {
+            PaywallView()
+        }
     }
 
     private var annualSummary: some View {
@@ -136,8 +159,11 @@ struct StatsView: View {
                 StatSummaryRow(icon: "umbrella", title: "stats.vacationDays".localized, value: formatDaysValue(yearlyStats.vacationDays), subtitle: formatDaysAsHours(yearlyStats.vacationDays))
                 Divider()
                 StatSummaryRow(icon: "cross", title: "stats.sickDays".localized, value: formatWholeDays(yearlyStats.sickDays))
-                Divider()
-                StatSummaryRow(icon: "banknote", title: "stats.bonus".localized, value: settings.formatCurrency(yearlyStats.totalBonus))
+                // Bonus seulement s'il y en a : « CHF 0 » n'apprend rien.
+                if yearlyStats.totalBonus != 0 {
+                    Divider()
+                    StatSummaryRow(icon: "banknote", title: "stats.bonus".localized, value: settings.formatCurrency(yearlyStats.totalBonus))
+                }
                 if settings.isHourlyRateEnabled || yearlyStats.grossEarnings > yearlyStats.totalBonus {
                     Divider()
                     StatSummaryRow(
@@ -195,7 +221,7 @@ struct StatsView: View {
     // MARK: - Formatting
 
     private func formatDaysValue(_ days: Double) -> String {
-        String(format: "%.1f %@", days, "time.days.short".localized)
+        days.decimalText(1) + " " + "time.days.short".localized
     }
 
     private func formatVacationWithHours(_ days: Double) -> String {
@@ -210,7 +236,7 @@ struct StatsView: View {
     private func formatDaysAsHours(_ days: Double) -> String {
         let hours = days * settings.standardDailyHours
         if settings.useDecimalHours {
-            return String(format: "%.1f%@", hours, "time.hours.short".localized)
+            return hours.decimalText(1) + "time.hours.short".localized
         } else {
             let totalMinutes = Int(round(hours * 60))
             let h = abs(totalMinutes / 60)

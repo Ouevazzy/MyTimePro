@@ -124,7 +124,7 @@ struct WorkTimeSettingsSection: View {
             Text("settings.workTime.weeklyHours".localized).font(.headline)
             Button(action: { weeklyHours = settings.weeklyHours; showingHoursPicker = true }) {
                 HStack {
-                    Text(String(format: "%.1f%@", settings.weeklyHours, "time.hours.short".localized))
+                    Text(settings.weeklyHours.decimalText(1) + "time.hours.short".localized)
                         .font(.title).fontWeight(.semibold).foregroundStyle(.primary)
                     Spacer()
                     Image(systemName: "slider.horizontal.3").foregroundStyle(.blue)
@@ -169,7 +169,7 @@ struct WorkTimeSettingsSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("settings.workTime.dailyHours".localized).font(.headline)
             HStack {
-                Text(String(format: "%.2f%@", calculatedDailyHours, "time.hours.short".localized))
+                Text(calculatedDailyHours.decimalText(2) + "time.hours.short".localized)
                     .font(.title3).fontWeight(.semibold)
                 Text("settings.calculated".localized).font(.caption).foregroundStyle(.secondary)
             }
@@ -255,7 +255,7 @@ struct WorkTimeSettingsSection: View {
                 Text("settings.workTime.weeklyTotal".localized)
                     .font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Text(String(format: "%.1f%@", weeklyTotalHours, "time.hours.short".localized))
+                Text(weeklyTotalHours.decimalText(1) + "time.hours.short".localized)
                     .font(.headline).fontWeight(.semibold).monospacedDigit()
             }
             .padding()
@@ -418,14 +418,14 @@ struct WorkTimeSettingsSection: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("\("vacation.annualEntitlement".localized): \(String(format: "%.1f", yearlyVacationStats.annual))  •  \("vacation.carryIn".localized): \(String(format: "%.1f", yearlyVacationStats.carryIn))")
+                    Text("\("vacation.annualEntitlement".localized): \((yearlyVacationStats.annual).decimalText(1))  •  \("vacation.carryIn".localized): \((yearlyVacationStats.carryIn).decimalText(1))")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 HStack {
                     Text("\("vacation.used".localized): ").foregroundStyle(.secondary)
-                    Text(String(format: "%.1f", yearlyVacationStats.used)).fontWeight(.medium)
+                    Text((yearlyVacationStats.used).decimalText(1)).fontWeight(.medium)
                     Spacer()
-                    Text("\("vacation.remaining".localized): \(String(format: "%.1f", yearlyVacationStats.remaining))")
+                    Text("\("vacation.remaining".localized): \((yearlyVacationStats.remaining).decimalText(1))")
                         .foregroundStyle(.orange).fontWeight(.medium)
                 }.font(.subheadline)
                 ProgressView(value: yearlyVacationStats.used,
@@ -620,7 +620,7 @@ private struct DailyHoursPickerView: View {
 
     private var formattedValue: String {
         if UserSettings.shared.useDecimalHours {
-            return String(format: "%.2f", selectedHours) + "h"
+            return (selectedHours).decimalText(2) + "h"
         }
         return String(format: "%dh%02d", hourSelection, minuteSelection)
     }

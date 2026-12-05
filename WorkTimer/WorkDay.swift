@@ -124,13 +124,13 @@ final class WorkDay {
     // MARK: - Formatted Properties
     var formattedTotalHours: String {
         UserSettings.shared.useDecimalHours
-            ? String(format: "%.2f", totalHours)
+            ? (totalHours).decimalText(2)
             : formatTimeInterval(totalHours * 3600)
     }
 
     var formattedOvertimeHours: String {
         UserSettings.shared.useDecimalHours
-            ? String(format: "%.2f", Double(overtimeSeconds) / 3600.0)
+            ? (Double(overtimeSeconds) / 3600.0).decimalText(2)
             : formatTimeInterval(Double(overtimeSeconds))
     }
 

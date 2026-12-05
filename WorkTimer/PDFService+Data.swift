@@ -210,7 +210,7 @@ extension PDFService {
     /// Formate des heures en utilisant le paramètre du thème
     func formatHours(_ hours: Double, useDecimal: Bool) -> String {
         if useDecimal {
-            return String(format: "%.2f h", hours)
+            return (hours).decimalText(2, locale: reportLocale) + " h"
         } else {
             return WorkTimeCalculations.formattedTimeInterval(hours * 3600)
         }
@@ -220,7 +220,7 @@ extension PDFService {
     func formatSeconds(_ seconds: Int, useDecimal: Bool) -> String {
         if useDecimal {
             let value = Double(seconds) / 3600.0
-            return String(format: "%.2f h", value)
+            return (value).decimalText(2, locale: reportLocale) + " h"
         } else {
             return WorkTimeCalculations.formattedTimeInterval(Double(seconds))
         }
