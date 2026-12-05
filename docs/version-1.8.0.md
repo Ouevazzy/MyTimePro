@@ -1,4 +1,4 @@
-# WorkTimer 1.8.0 (build 62)
+# WorkTimer 1.8.0 (build 63)
 
 ## Notes de version
 
@@ -11,6 +11,8 @@ WorkTimer s'adapte à la Suisse.
 - 12 icônes au choix pour l'app
 - Allemand de Suisse et allemand revu
 - 14 jours d'essai gratuit sur l'abonnement annuel, pour les nouveaux abonnés
+- Interface revue : journées groupées par semaine, calendrier coloré selon le solde, graphique du solde par mois
+- Nombres affichés selon votre région (virgule ou point)
 - Corrections du PDF, de la montre et des calculs
 
 ### Deutsch
@@ -22,6 +24,8 @@ WorkTimer passt sich der Schweiz an.
 - 12 App-Symbole zur Auswahl
 - Schweizer Hochdeutsch und überarbeitetes Deutsch
 - 14 Tage gratis testen im Jahresabo, für neue Abonnenten
+- Überarbeitete Oberfläche: Arbeitstage nach Woche gruppiert, Kalender nach Saldo eingefärbt, Saldo-Diagramm pro Monat
+- Zahlen im Format Ihrer Region (Komma oder Punkt)
 - Korrekturen bei PDF, Uhr und Berechnungen
 
 ### English
@@ -33,6 +37,8 @@ WorkTimer adapts to Switzerland.
 - 12 app icons to choose from
 - Swiss German and improved German
 - 14-day free trial on the annual plan, for new subscribers
+- Redesigned interface: work days grouped by week, calendar colored by balance, balance by month chart
+- Numbers shown in your region's format (comma or point)
 - Fixes to the PDF, the watch, and calculations
 
 ## Essais TestFlight
@@ -52,3 +58,11 @@ WorkTimer adapts to Switzerland.
 13. [ ] Icône de l'app : en choisir une, quitter l'app, vérifier l'écran d'accueil, puis revenir à Graphite.
 
 Ne pas publier si l'essai 2 perd une journée.
+
+### Interface revue (build 63)
+
+1. [ ] Journées : sections par semaine, sélection d'une semaine entière en mode Sélectionner.
+2. [ ] Calendrier mois : pastilles d'heures (vert/rouge), absences en couleur.
+3. [ ] Statistiques : graphique du solde, bouton « Tous les graphiques ».
+4. [ ] Accueil sans droit aux congés : bouton « Régler mes congés » ouvre les Réglages.
+5. [ ] Région France : virgule décimale (ex. 5,5 j).
