@@ -209,7 +209,7 @@ class PDFService {
         
         // Colonne 2
         itemY = yPosition
-        drawStatItem("pdf.summary.averageDaily".localized, value: String(format: "%.2f h", stats.averageDailyHours), x: contentRect.minX + columnWidth, y: itemY, theme: theme)
+        drawStatItem("pdf.summary.averageDaily".localized, value: (stats.averageDailyHours).decimalText(2, locale: reportLocale) + " h", x: contentRect.minX + columnWidth, y: itemY, theme: theme)
         itemY += lineHeight
         
         drawStatItem("pdf.summary.overtime".localized, value: stats.formattedOvertimeHours, x: contentRect.minX + columnWidth, y: itemY,
@@ -227,7 +227,7 @@ class PDFService {
         let contentRect = pageRect.inset(by: margins)
         
         // Titre de la page
-        drawSectionTitle("pdf.chartsSummary".localized(year), rect: CGRect(x: contentRect.minX, y: contentRect.minY, width: contentRect.width, height: 30), theme: theme)
+        drawSectionTitle("pdf.chartsSummary".localized(String(year)), rect: CGRect(x: contentRect.minX, y: contentRect.minY, width: contentRect.width, height: 30), theme: theme)
         
         var yPosition = contentRect.minY + 40
         
@@ -441,7 +441,7 @@ class PDFService {
             
             // Bonus
             if workDay.bonusAmount > 0 {
-                drawCellText(String(format: "%.2f", workDay.bonusAmount), rect: CGRect(x: xPosition, y: yPosition, width: tableWidth * columnWidths[7], height: rowHeight), alignment: .center, font: theme.bodyFont, color: theme.secondaryColor)
+                drawCellText((workDay.bonusAmount).decimalText(2, locale: reportLocale), rect: CGRect(x: xPosition, y: yPosition, width: tableWidth * columnWidths[7], height: rowHeight), alignment: .center, font: theme.bodyFont, color: theme.secondaryColor)
             }
             xPosition += tableWidth * columnWidths[7]
             
@@ -536,7 +536,7 @@ class PDFService {
         // Total bonus
         let bonusX = overtimeX + tableWidth * columnWidths[6]
         drawCellText(
-            String(format: "%.2f", totalBonus),
+            (totalBonus).decimalText(2, locale: reportLocale),
             rect: CGRect(x: bonusX, y: rect.minY, width: tableWidth * columnWidths[7], height: rect.height),
             alignment: .center, font: boldFont, color: theme.secondaryColor
         )

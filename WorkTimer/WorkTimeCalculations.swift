@@ -62,7 +62,7 @@ class WorkTimeCalculations {
     /// Utilisé par HomeTabView et StatsView.
     static func formattedHoursRounded(_ hours: Double) -> String {
         if UserSettings.shared.useDecimalHours {
-            return String(format: "%.2f h", hours)
+            return (hours).decimalText(2) + " h"
         }
         return formattedTimeInterval(hours * 3600)
     }
@@ -71,7 +71,7 @@ class WorkTimeCalculations {
     /// Utilisé par HomeTabView et StatsView.
     static func formattedSecondsRounded(_ seconds: Int) -> String {
         if UserSettings.shared.useDecimalHours {
-            return String(format: "%.2f h", Double(seconds) / 3600.0)
+            return (Double(seconds) / 3600.0).decimalText(2) + " h"
         }
         return formattedTimeInterval(Double(seconds))
     }
@@ -80,7 +80,7 @@ class WorkTimeCalculations {
     /// Utilisé par WorkDaysListView.MonthlyStatsHeader.
     static func formattedHoursTruncated(_ hours: Double) -> String {
         if UserSettings.shared.useDecimalHours {
-            return String(format: "%.2f h", hours)
+            return (hours).decimalText(2) + " h"
         }
         let totalMinutes = Int(hours * 60)
         let h = totalMinutes / 60
@@ -92,7 +92,7 @@ class WorkTimeCalculations {
     /// Utilisé par WorkDaysListView.MonthlyStatsHeader.
     static func formattedSecondsTruncated(_ seconds: Int) -> String {
         if UserSettings.shared.useDecimalHours {
-            return String(format: "%.2f h", Double(seconds) / 3600.0)
+            return (Double(seconds) / 3600.0).decimalText(2) + " h"
         }
         let totalMinutes = abs(seconds) / 60
         let h = totalMinutes / 60

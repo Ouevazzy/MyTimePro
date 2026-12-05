@@ -467,7 +467,7 @@ final class UserSettings {
 
     func formatHours(_ hours: Double) -> String {
         if useDecimalHours {
-            return String(format: "%.2f", hours)
+            return (hours).decimalText(2)
         } else {
             let totalMinutes = Int(hours * 60)
             let h = totalMinutes / 60

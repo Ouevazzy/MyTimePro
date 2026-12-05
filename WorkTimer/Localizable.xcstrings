@@ -1923,25 +1923,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diagramm der Monatsstunden für %d"
+            "value" : "Diagramm der Monatsstunden für %@"
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diagramm der Monatsstunden für %d"
+            "value" : "Diagramm der Monatsstunden für %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Monthly hours chart for %d"
+            "value" : "Monthly hours chart for %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Graphique des heures par mois pour l'année %d"
+            "value" : "Graphique des heures par mois pour l'année %@"
           }
         }
       }
@@ -12690,25 +12690,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grafische Übersicht – %ld"
+            "value" : "Grafische Übersicht – %@"
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grafische Übersicht – %ld"
+            "value" : "Grafische Übersicht – %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Charts overview – %ld"
+            "value" : "Charts overview – %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synthèse Graphique - %ld"
+            "value" : "Synthèse Graphique - %@"
           }
         }
       }
@@ -23722,25 +23722,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sitzung zu lang"
+            "value" : "Endzeit"
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sitzung zu lang"
+            "value" : "Endzeit"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Session too long"
+            "value" : "End Time"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Session trop longue"
+            "value" : "Heure de fin"
           }
         }
       }
@@ -25230,25 +25230,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für das Jahr %d wurde kein Urlaub erfasst"
+            "value" : "Für das Jahr %@ wurde kein Urlaub erfasst"
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Für das Jahr %d wurden keine Ferien erfasst"
+            "value" : "Für das Jahr %@ wurden keine Ferien erfasst"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No vacations recorded for year %d"
+            "value" : "No vacations recorded for year %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun congé enregistré pour l'année %d"
+            "value" : "Aucun congé enregistré pour l'année %@"
           }
         }
       }
@@ -26444,6 +26444,180 @@
     },
     "WorkTimer Pro" : {
       "shouldTranslate" : false
+    },
+    "vacation.notConfigured" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie Ihre jährlichen Urlaubstage ein, um Ihren Saldo zu verfolgen."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie Ihre jährlichen Ferientage ein, um Ihren Saldo zu verfolgen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your annual leave days to track your balance."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indiquez vos jours de congé annuels pour suivre votre solde."
+          }
+        }
+      }
+    },
+    "vacation.setUp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urlaub einstellen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferien einstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Up Leave"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler mes congés"
+          }
+        }
+      }
+    },
+    "workDays.week.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woche %lld"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woche %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Week %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semaine %lld"
+          }
+        }
+      }
+    },
+    "home.hero.yearWorked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr %@ · %@ gearbeitet"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr %@ · %@ gearbeitet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@ worked"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Année %@ · %@ travaillées"
+          }
+        }
+      }
+    },
+    "stats.chart.overtimeTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo pro Monat"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo pro Monat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance by Month"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde par mois"
+          }
+        }
+      }
+    },
+    "stats.chart.allCharts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Diagramme"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Diagramme"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Charts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les graphiques"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

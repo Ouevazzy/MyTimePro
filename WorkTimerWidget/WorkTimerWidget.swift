@@ -179,7 +179,7 @@ struct WorkTimerWidgetEntryView: View {
             statColumn(
                 icon: "sun.max.fill",
                 color: .orange,
-                value: String(format: String(localized: "widget.days.short"), entry.vacationBalance),
+                value: String(format: String(localized: "widget.days.short"), locale: .current, entry.vacationBalance),
                 label: String(localized: "widget.vacationRemaining")
             )
         }

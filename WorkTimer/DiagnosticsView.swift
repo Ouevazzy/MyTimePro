@@ -34,8 +34,8 @@ struct DiagnosticsView: View {
                     configurationRow("diagnostics.config.startDate".localized, value: formatDate(settings.vacationStartDate))
                     configurationRow("diagnostics.vacation.initial".localized, value: "diagnostics.days.decimal2".localized(settings.initialVacationDays))
                     configurationRow("diagnostics.config.annual".localized, value: "diagnostics.days.count".localized(settings.annualVacationDays))
-                    configurationRow("diagnostics.config.weeklyHours".localized, value: String(format: "%.1f h", settings.weeklyHours))
-                    configurationRow("diagnostics.config.dailyHours".localized, value: String(format: "%.2f h", settings.standardDailyHours))
+                    configurationRow("diagnostics.config.weeklyHours".localized, value: (settings.weeklyHours).decimalText(1) + " h")
+                    configurationRow("diagnostics.config.dailyHours".localized, value: (settings.standardDailyHours).decimalText(2) + " h")
                 } header: {
                     Label("diagnostics.config.header".localized, systemImage: "gearshape")
                 }
@@ -120,11 +120,11 @@ struct DiagnosticsView: View {
                             
                             HStack {
                                 if entry.isStartYear {
-                                    Text("diagnostics.history.initial".localized(String(format: "%.1f", entry.carryIn)))
+                                    Text("diagnostics.history.initial".localized((entry.carryIn).decimalText(1)))
                                 } else {
-                                    Text("diagnostics.history.carry".localized(String(format: "%.1f", entry.carryIn), String(format: "%.1f", entry.entitlement)))
+                                    Text("diagnostics.history.carry".localized((entry.carryIn).decimalText(1), (entry.entitlement).decimalText(1)))
                                 }
-                                Text("diagnostics.history.used".localized(String(format: "%.1f", entry.used)))
+                                Text("diagnostics.history.used".localized((entry.used).decimalText(1)))
                             }
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -550,8 +550,8 @@ struct DiagnosticsView: View {
             "\("diagnostics.config.startDate".localized): \(formatDate(settings.vacationStartDate))",
             "\("diagnostics.vacation.initial".localized): \("diagnostics.days.decimal2".localized(settings.initialVacationDays))",
             "\("diagnostics.config.annual".localized): \("diagnostics.days.count".localized(settings.annualVacationDays))",
-            "\("diagnostics.config.weeklyHours".localized): \(String(format: "%.1f", settings.weeklyHours))h",
-            "\("diagnostics.config.dailyHours".localized): \(String(format: "%.2f", settings.standardDailyHours))h"
+            "\("diagnostics.config.weeklyHours".localized): \((settings.weeklyHours).decimalText(1))h",
+            "\("diagnostics.config.dailyHours".localized): \((settings.standardDailyHours).decimalText(2))h"
         ]
 
         // Ajouter les stats pour chaque année
@@ -560,16 +560,16 @@ struct DiagnosticsView: View {
             lines += ["", "diagnostics.report.year".localized(String(entry.year)) + startMark, "─────────────"]
             if entry.isStartYear {
                 lines += [
-                    "\("diagnostics.vacation.initial".localized): \(String(format: "%.2f", entry.carryIn)) \(day)",
-                    "\("diagnostics.report.used".localized): \(String(format: "%.2f", entry.used)) \(day)",
-                    "\("diagnostics.report.remaining".localized): \(String(format: "%.2f", entry.remaining)) \(day)"
+                    "\("diagnostics.vacation.initial".localized): \((entry.carryIn).decimalText(2)) \(day)",
+                    "\("diagnostics.report.used".localized): \((entry.used).decimalText(2)) \(day)",
+                    "\("diagnostics.report.remaining".localized): \((entry.remaining).decimalText(2)) \(day)"
                 ]
             } else {
                 lines += [
-                    "\("diagnostics.vacation.carryIn".localized): \(String(format: "%.2f", entry.carryIn)) \(day)",
-                    "\("diagnostics.vacation.entitlement".localized): \(String(format: "%.2f", entry.entitlement)) \(day)",
-                    "\("diagnostics.vacation.used".localized): \(String(format: "%.2f", entry.used)) \(day)",
-                    "\("diagnostics.vacation.remaining".localized): \(String(format: "%.2f", entry.remaining)) \(day)"
+                    "\("diagnostics.vacation.carryIn".localized): \((entry.carryIn).decimalText(2)) \(day)",
+                    "\("diagnostics.vacation.entitlement".localized): \((entry.entitlement).decimalText(2)) \(day)",
+                    "\("diagnostics.vacation.used".localized): \((entry.used).decimalText(2)) \(day)",
+                    "\("diagnostics.vacation.remaining".localized): \((entry.remaining).decimalText(2)) \(day)"
                 ]
             }
         }

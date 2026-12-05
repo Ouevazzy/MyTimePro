@@ -188,7 +188,7 @@ extension PDFService {
             tickPath.stroke()
             
             // Valeur de graduation
-            let valueText = String(format: "%.0f", value)
+            let valueText = (value).decimalText(0, locale: reportLocale)
             let valueAttributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 8),
                 .foregroundColor: theme.textColor.withAlphaComponent(0.7),
@@ -259,7 +259,7 @@ extension PDFService {
             tickPath.stroke()
             
             // Valeur de graduation
-            let valueText = String(format: "%.1f", value)
+            let valueText = (value).decimalText(1, locale: reportLocale)
             let valueAttributes: [NSAttributedString.Key: Any] = [
                 .font: UIFont.systemFont(ofSize: 8),
                 .foregroundColor: theme.textColor.withAlphaComponent(0.7),

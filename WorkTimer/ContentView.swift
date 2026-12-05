@@ -4,6 +4,11 @@ import SwiftData
 /// Une sélection typée empêche une valeur obsolète de `UserDefaults` de
 /// référencer un onglet absent. C'est indispensable avec le SDK iOS 27 :
 /// `TabView` exige désormais que sa sélection désigne un onglet visible.
+extension Notification.Name {
+    /// Demande d'ouvrir l'onglet Réglages (ex. carte Congés sans solde annuel).
+    static let openSettingsTab = Notification.Name("openSettingsTab")
+}
+
 enum WorkTimerTab: Int, CaseIterable {
     case home
     case workDays
@@ -64,6 +69,9 @@ struct ContentView: View {
                 }
             }
             .onAppear(perform: handlePendingSiriAction)
+            .onReceive(NotificationCenter.default.publisher(for: .openSettingsTab)) { _ in
+                selectedTab = .settings
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     handlePendingSiriAction()

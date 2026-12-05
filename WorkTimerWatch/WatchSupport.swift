@@ -59,7 +59,7 @@ enum WatchFormat {
     static func signedHours(seconds: Int, decimal: Bool) -> String {
         let sign = seconds < 0 ? "-" : "+"
         if decimal {
-            return String(format: "%@%.2fh", sign, abs(Double(seconds)) / 3600.0)
+            return sign + (abs(Double(seconds)) / 3600.0).formatted(.number.precision(.fractionLength(2)).grouping(.never)) + "h"
         }
         let totalMinutes = abs(seconds) / 60
         return String(format: "%@%dh%02d", sign, totalMinutes / 60, totalMinutes % 60)
@@ -67,12 +67,12 @@ enum WatchFormat {
 
     /// Heures positives (ex. heures de la semaine).
     static func hours(_ hours: Double, decimal: Bool) -> String {
-        if decimal { return String(format: "%.2fh", hours) }
+        if decimal { return hours.formatted(.number.precision(.fractionLength(2)).grouping(.never)) + "h" }
         let totalMinutes = Int((hours * 60).rounded())
         return String(format: "%dh%02d", totalMinutes / 60, totalMinutes % 60)
     }
 
     static func days(_ value: Double) -> String {
-        String(format: "watch.days.short".loc, value)
+        String(format: "watch.days.short".loc, locale: .current, value)
     }
 }

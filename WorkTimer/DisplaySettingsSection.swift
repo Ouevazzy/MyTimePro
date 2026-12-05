@@ -51,7 +51,7 @@ struct FormatPreviewView: View {
                     Text("settings.display.example".localized).foregroundStyle(.secondary)
                     Spacer()
                     if useDecimalHours {
-                        Text(String(format: "%.2f", example.hours) + "h").fontWeight(.medium)
+                        Text((example.hours).decimalText(2) + "h").fontWeight(.medium)
                     } else {
                         Text("\(Int(example.hours))h\(String(format: "%02d", example.minutes))").fontWeight(.medium)
                     }
@@ -79,7 +79,7 @@ struct ImprovedWeeklyHoursPickerView: View {
     var body: some View {
         VStack(spacing: 20) {
             Text("settings.display.weeklyHours".localized).font(.largeTitle).fontWeight(.bold)
-            Text(String(format: "%.1f", hours) + "h")
+            Text((hours).decimalText(1) + "h")
                 .font(.system(size: 60, weight: .bold, design: .rounded)).foregroundStyle(.blue)
                 .padding(.top, 20)
             sliderSection
@@ -109,7 +109,7 @@ struct ImprovedWeeklyHoursPickerView: View {
             Slider(value: $hours, in: 1...80, step: 0.5)
                 .tint(.blue)
                 .accessibilityLabel("settings.display.weeklyHours".localized)
-                .accessibilityValue("settings.display.hoursValue".localized(String(format: "%.1f", hours)))
+                .accessibilityValue("settings.display.hoursValue".localized((hours).decimalText(1)))
                 .scaleEffect(x: animateSlider ? 1.0 : 0.9, y: 1.0)
                 .onAppear {
                     withAnimation(.spring(response: 0.5, dampingFraction: 0.7).delay(0.3)) {

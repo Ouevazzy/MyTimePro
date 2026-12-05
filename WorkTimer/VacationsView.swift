@@ -302,13 +302,13 @@ struct VacationsView: View {
     
     /// Convertit un nombre de jours en heures formatées
     private func formatDaysValue(_ days: Double) -> String {
-        String(format: "%.1f %@", days, "time.days.short".localized)
+        days.decimalText(1) + " " + "time.days.short".localized
     }
 
     private func formatDaysAsHours(_ days: Double) -> String {
         let hours = days * settings.standardDailyHours
         if settings.useDecimalHours {
-            return String(format: "%.1f%@", hours, "time.hours.short".localized)
+            return hours.decimalText(1) + "time.hours.short".localized
         } else {
             let totalMinutes = Int(round(hours * 60))
             let h = abs(totalMinutes / 60)
@@ -326,7 +326,7 @@ struct VacationsView: View {
                 EmptyStateView(
                     icon: "sun.max.trianglebadge.exclamationmark",
                     title: "vacation.empty.title".localized,
-                    subtitle: "vacation.empty.message".localized(selectedYear),
+                    subtitle: "vacation.empty.message".localized(String(selectedYear)),
                     iconColors: [.orange, .yellow]
                 )
                     .listRowBackground(Color.clear)
@@ -396,7 +396,7 @@ struct VacationRow: View {
                         .foregroundStyle(.secondary)
                     
                     let hours = days * standardDailyHours
-                    Text("\(durationLabel) (\(String(format: "%.1f%@", hours, "time.hours.short".localized)))")
+                    Text("\(durationLabel) (\(hours.decimalText(1) + "time.hours.short".localized))")
                         .font(.subheadline)
                         .fontWeight(.medium)
                         .foregroundStyle(.orange)
