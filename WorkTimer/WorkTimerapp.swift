@@ -159,13 +159,23 @@ struct WorkTimerApp: App {
 
     /// Migration de données idempotente : les versions précédentes déduisaient
     /// la cible quotidienne pour chaque entrée d'une même date.
+    /// Lancée une seule fois par version des règles du solde : un appareil resté sur
+    /// une ancienne version réécrit les jours mixtes selon ses propres règles, et une
+    /// réconciliation à chaque lancement renverrait ces jours dans iCloud en boucle.
+    /// Les dates modifiées restent réconciliées à chaque enregistrement.
     private func reconcileDailyOvertime() {
+        let versionKey = "dailyOvertimeRulesVersion"
+        let rulesVersion = WorkTimeCalculations.dailyOvertimeRulesVersion
+        guard UserDefaults.standard.integer(forKey: versionKey) < rulesVersion else { return }
+
         do {
             let count = try WorkDay.reconcileAllDailyOvertime(in: container.mainContext)
-            guard count > 0 else { return }
-            try container.mainContext.save()
-            StatsCache.shared.invalidateAll()
-            AppLogger.info("\(count) solde(s) journalier(s) réconcilié(s)", category: AppLogger.data)
+            if count > 0 {
+                try container.mainContext.save()
+                StatsCache.shared.invalidateAll()
+                AppLogger.info("\(count) solde(s) journalier(s) réconcilié(s)", category: AppLogger.data)
+            }
+            UserDefaults.standard.set(rulesVersion, forKey: versionKey)
         } catch {
             container.mainContext.rollback()
             AppLogger.error("Échec réconciliation des soldes journaliers", category: AppLogger.data, error: error)

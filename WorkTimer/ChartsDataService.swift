@@ -61,23 +61,35 @@ struct ChartSummary {
 enum ChartsDataService {
 
     /// Agrège les heures par semaine de l'année (12 dernières semaines présentes).
+    /// Les heures ne comptent que le travail ; le solde additionne toutes les entrées
+    /// (un jour de compensation porte son solde négatif), comme `summary(from:)`.
     static func weeklyData(from workDays: [WorkDay]) -> [WeeklyHoursData] {
         let calendar = Calendar.current
-        let yearWorkDays = workDays.filter { $0.type == .work }
 
         // Clé composite année+semaine : les 29–31 décembre (weekOfYear == 1 de
         // l'année suivante) ne fusionnent plus avec la semaine 1 de janvier.
-        var weeklyDict: [Int: (hours: Double, overtime: Int)] = [:]
+        var weeklyDict: [Int: (hours: Double, overtime: Int, hasWork: Bool)] = [:]
 
-        for day in yearWorkDays {
+        for day in workDays {
             let week = calendar.component(.weekOfYear, from: day.date)
             let weekYear = calendar.component(.yearForWeekOfYear, from: day.date)
             let key = weekYear * 100 + week
-            let current = weeklyDict[key] ?? (0, 0)
-            weeklyDict[key] = (current.hours + day.totalHours, current.overtime + day.overtimeSeconds)
+            let current = weeklyDict[key] ?? (0, 0, false)
+            let isWork = day.type == .work
+            weeklyDict[key] = (
+                current.hours + (isWork ? day.totalHours : 0),
+                current.overtime + day.overtimeSeconds,
+                current.hasWork || isWork
+            )
         }
 
-        return weeklyDict.keys.sorted().suffix(12).map { key in
+        // Une semaine apparaît si elle contient du travail ou un solde non nul.
+        let visibleKeys = weeklyDict.keys.filter { key in
+            guard let data = weeklyDict[key] else { return false }
+            return data.hasWork || data.overtime != 0
+        }
+
+        return visibleKeys.sorted().suffix(12).map { key in
             let data = weeklyDict[key]!
             let week = key % 100
             let weekStart = calendar.date(from: DateComponents(weekOfYear: week, yearForWeekOfYear: key / 100))!
@@ -94,26 +106,31 @@ enum ChartsDataService {
         }
     }
 
-    /// Agrège les heures par mois pour les mois contenant au moins un jour travaillé.
+    /// Agrège les heures par mois pour les mois contenant au moins un jour travaillé
+    /// ou un solde non nul. Les heures et le nombre de jours ne comptent que le travail ;
+    /// le solde additionne toutes les entrées (compensation comprise), comme `summary(from:)`.
     static func monthlyData(from workDays: [WorkDay]) -> [MonthlyHoursData] {
         let calendar = Calendar.current
         let formatter = DateFormatter()
         formatter.locale = .autoupdatingCurrent
         formatter.dateFormat = "MMM"
-        let yearWorkDays = workDays.filter { $0.type == .work }
 
         var monthlyDict: [Int: (hours: Double, overtime: Int, dates: Set<Date>)] = [:]
 
-        for day in yearWorkDays {
+        for day in workDays {
             let month = calendar.component(.month, from: day.date)
             let current = monthlyDict[month] ?? (0, 0, [])
+            var hours = current.hours
             var dates = current.dates
-            dates.insert(calendar.startOfDay(for: day.date))
-            monthlyDict[month] = (current.hours + day.totalHours, current.overtime + day.overtimeSeconds, dates)
+            if day.type == .work {
+                hours += day.totalHours
+                dates.insert(calendar.startOfDay(for: day.date))
+            }
+            monthlyDict[month] = (hours, current.overtime + day.overtimeSeconds, dates)
         }
 
         return (1...12).compactMap { month -> MonthlyHoursData? in
-            guard let data = monthlyDict[month], !data.dates.isEmpty else {
+            guard let data = monthlyDict[month], !data.dates.isEmpty || data.overtime != 0 else {
                 return nil
             }
             var components = DateComponents()

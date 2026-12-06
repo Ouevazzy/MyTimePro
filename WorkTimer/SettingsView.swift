@@ -16,6 +16,7 @@ struct SettingsView: View {
     @State private var showOfferCodeRedemption = false
     @State private var subscriptionErrorMessage: String?
     @State private var showResetAlert = false
+    @State private var resetBackupFile: ResetBackupFile?
 
     // Export
     @State private var exportType: ExportType?
@@ -92,10 +93,15 @@ struct SettingsView: View {
             )
         }
         .alert("settings.reset.confirm.title".localized, isPresented: $showResetAlert) {
+            // Sauvegarde CSV proposée même sans Pro avant d'effacer (seule exception au Pro)
+            Button("settings.reset.exportFirst".localized) { exportBackupBeforeReset() }
             Button("action.cancel".localized, role: .cancel) { }
-            Button("settings.reset.button".localized, role: .destructive) { resetAllData() }
+            Button("settings.reset.allData.button".localized, role: .destructive) { resetAllData() }
         } message: {
-            Text("settings.reset.confirm.message".localized)
+            Text("settings.reset.confirm.icloud.message".localized)
+        }
+        .sheet(item: $resetBackupFile) { file in
+            ShareSheet(items: [file.url])
         }
         .alert("paywall.error.title".localized, isPresented: Binding(
             get: { subscriptionErrorMessage != nil },
@@ -466,7 +472,7 @@ struct SettingsView: View {
                         .font(.largeTitle).foregroundStyle(.yellow)
                     VStack(alignment: .leading, spacing: DS.Spacing.xs) {
                         Text("settings.reset.warning".localized).font(.headline).foregroundStyle(.orange)
-                        Text("settings.reset.warning.message".localized).font(.caption).foregroundStyle(.secondary)
+                        Text("settings.reset.warning.icloud.message".localized).font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .padding()
@@ -476,7 +482,7 @@ struct SettingsView: View {
                     HStack {
                         Spacer()
                         Image(systemName: "exclamationmark.triangle.fill")
-                        Text("settings.reset.button".localized).fontWeight(.semibold)
+                        Text("settings.reset.allData.button".localized).fontWeight(.semibold)
                         Spacer()
                     }
                     .padding()
@@ -505,6 +511,38 @@ struct SettingsView: View {
         }
     }
 
+    /// Exporte toutes les journées en CSV puis ouvre la feuille de partage.
+    /// Disponible même sans Pro : la réinitialisation efface les données sur
+    /// tous les appareils du compte iCloud, il faut pouvoir en garder une copie.
+    private func exportBackupBeforeReset() {
+        let exporter = ExportDataActor(modelContainer: modelContext.container)
+        let decimalHours = settings.useDecimalHours
+
+        Task {
+            guard let data = await exporter.generateCSVExport(
+                start: .distantPast,
+                end: .distantFuture,
+                useDecimalHours: decimalHours
+            ) else {
+                ErrorManager.shared.handleExportError("export.error.csv".localized)
+                return
+            }
+
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd"
+            let fileName = "WorkTimer-\(formatter.string(from: Date())).csv"
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(fileName)
+            do {
+                try data.write(to: url, options: .atomic)
+                resetBackupFile = ResetBackupFile(url: url)
+            } catch {
+                AppLogger.error("Failed to write reset backup CSV", category: AppLogger.general, error: error)
+                ErrorManager.shared.handleExportError(error.localizedDescription)
+            }
+        }
+    }
+
     private func openPrivacyPolicy() {
         guard let url = URL(string: "https://ouevazzy.github.io/MyTimePro-Support/privacy.html") else { return }
         openURL(url)
@@ -518,6 +556,14 @@ struct SettingsView: View {
         guard let url = URL(string: "mailto:timeflowpro@gmail.com?subject=\(subject.addingPercentEncoding(withAllowedCharacters: enc) ?? "")&body=\(body.addingPercentEncoding(withAllowedCharacters: enc) ?? "")") else { return }
         openURL(url)
     }
+}
+
+// MARK: - Sauvegarde avant réinitialisation
+
+/// Fichier CSV à partager avant la réinitialisation
+private struct ResetBackupFile: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 // MARK: - Preview

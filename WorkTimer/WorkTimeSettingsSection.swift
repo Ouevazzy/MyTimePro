@@ -100,10 +100,11 @@ struct WorkTimeSettingsSection: View {
 
     /// Empreinte de la configuration d'horaires. Si elle change pendant que la
     /// section est ouverte, l'historique est recalculé automatiquement à sa fermeture.
+    /// Le taux horaire n'en fait pas partie : il ne modifie aucun solde.
     private var scheduleSignature: String {
         let days = settings.dailyHoursByWeekday.map { String(format: "%.4f", $0) }.joined(separator: ",")
         let working = settings.workingDays.map { $0 ? "1" : "0" }.joined()
-        return "\(settings.useCustomDailyHours)|\(settings.weeklyHours)|\(settings.standardDailyHours)|\(working)|\(days)|\(settings.hourlyRate)"
+        return "\(settings.useCustomDailyHours)|\(settings.weeklyHours)|\(settings.standardDailyHours)|\(working)|\(days)"
     }
 
     private func autoRecalculateIfNeeded() {

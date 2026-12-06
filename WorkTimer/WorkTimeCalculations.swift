@@ -10,6 +10,13 @@ class WorkTimeCalculations {
         return totalHours - standardHours
     }
 
+    /// Version des règles de `dailyOvertimeSeconds`. À incrémenter à chaque changement
+    /// de résultat : la réconciliation complète au lancement ne tourne qu'une fois par
+    /// version, pour éviter que des appareils de versions différentes se réécrivent
+    /// les soldes en boucle via iCloud.
+    /// 2 : travail + vacances/férié, maladie sans perte, compensation + demi-journée.
+    static let dailyOvertimeRulesVersion = 2
+
     /// Calcule le solde d'une date complète, et non celui d'une entrée isolée.
     /// La cible quotidienne n'est donc déduite qu'une seule fois, même lorsque
     /// plusieurs plages de travail existent le même jour.
@@ -29,17 +36,28 @@ class WorkTimeCalculations {
                 ?? UserSettings.shared.expectedDailyHours(for: referenceDate, calendar: calendar)) * 3600
         ))
 
+        let halfDays = min(2, activeEntries.filter { $0.type == .halfDayVacation }.count)
+        let reducedTarget = Int((Double(standardSeconds) * (1 - Double(halfDays) / 2)).rounded())
+
         if !workedEntries.isEmpty {
             let workedSeconds = Int(round(
                 workedEntries.reduce(0.0) { $0 + $1.totalHours } * 3600
             ))
-            let halfDays = min(2, activeEntries.filter { $0.type == .halfDayVacation }.count)
-            let target = Int((Double(standardSeconds) * (1 - Double(halfDays) / 2)).rounded())
-            return workedSeconds - target
+            // Vacances ou férié d'une journée entière le même jour : aucune cible,
+            // tout le travail effectué compte en heures supplémentaires.
+            if activeEntries.contains(where: { $0.type == .vacation || $0.type == .holiday }) {
+                return workedSeconds
+            }
+            // Maladie le même jour : on ne perd jamais d'heures, seul l'excédent compte.
+            if activeEntries.contains(where: { $0.type == .sickLeave }) {
+                return max(0, workedSeconds - reducedTarget)
+            }
+            return workedSeconds - reducedTarget
         }
 
+        // Compensation : une demi-journée de vacances le même jour réduit la cible de moitié.
         if activeEntries.contains(where: { $0.type == .compensatory }) {
-            return -standardSeconds
+            return -reducedTarget
         }
 
         return 0
@@ -47,11 +65,22 @@ class WorkTimeCalculations {
     
     /// Formate un intervalle de temps en secondes au format hh:mm
     static func formattedTimeInterval(_ interval: TimeInterval) -> String {
-        let totalMinutes = Int(round(interval / 60))
-        let hours = abs(totalMinutes / 60)
-        let minutes = abs(totalMinutes % 60)
-        let sign = interval < 0 ? "-" : ""
-        return String(format: "%@%dh%02d", sign, hours, minutes)
+        hoursMinutesText(totalMinutes: Int(round(interval / 60)))
+    }
+
+    /// Texte « 7h05 » pour un nombre entier de minutes. Le signe « - » n'apparaît
+    /// que si la valeur arrondie est négative (jamais « -0h00 »).
+    static func hoursMinutesText(totalMinutes: Int) -> String {
+        let sign = totalMinutes < 0 ? "-" : ""
+        let magnitude = abs(totalMinutes)
+        return String(format: "%@%dh%02d", sign, magnitude / 60, magnitude % 60)
+    }
+
+    /// Texte « 7h05 » pour une durée en heures. On arrondit à la minute avant de
+    /// découper : `Int(hours * 60)` perdait une minute sur des durées exactes
+    /// (123 min → « 2h02 ») à cause de l'imprécision des nombres à virgule.
+    static func hoursMinutesText(hours: Double) -> String {
+        hoursMinutesText(totalMinutes: Int((hours * 60).rounded()))
     }
 
     // MARK: - Display Formatters
@@ -76,29 +105,24 @@ class WorkTimeCalculations {
         return formattedTimeInterval(Double(seconds))
     }
 
-    /// Format heures (Double) — minutes tronquées (sans arrondi).
-    /// Utilisé par WorkDaysListView.MonthlyStatsHeader.
+    /// Format heures (Double) — arrondi à la minute avant découpage (nom conservé
+    /// pour les appelants : la troncature perdait une minute sur des durées exactes).
+    /// Utilisé par WorkDaysListView.MonthlyStatsHeader et le calendrier.
     static func formattedHoursTruncated(_ hours: Double) -> String {
         if UserSettings.shared.useDecimalHours {
             return (hours).decimalText(2) + " h"
         }
-        let totalMinutes = Int(hours * 60)
-        let h = totalMinutes / 60
-        let m = totalMinutes % 60
-        return String(format: "%dh%02d", h, m)
+        return hoursMinutesText(hours: hours)
     }
 
-    /// Format secondes (Int) — minutes tronquées (sans arrondi).
+    /// Format secondes (Int) — arrondi à la minute, comme les heures affichées à côté,
+    /// pour que la durée et le solde d'une même ligne restent cohérents.
     /// Utilisé par WorkDaysListView.MonthlyStatsHeader.
     static func formattedSecondsTruncated(_ seconds: Int) -> String {
         if UserSettings.shared.useDecimalHours {
             return (Double(seconds) / 3600.0).decimalText(2) + " h"
         }
-        let totalMinutes = abs(seconds) / 60
-        let h = totalMinutes / 60
-        let m = totalMinutes % 60
-        let sign = seconds < 0 ? "-" : ""
-        return String(format: "%@%dh%02d", sign, h, m)
+        return hoursMinutesText(totalMinutes: Int((Double(seconds) / 60).rounded()))
     }
 
     /// Somme les statistiques visibles du tableau de bord en ignorant les entrées supprimées.

@@ -469,7 +469,8 @@ final class UserSettings {
         if useDecimalHours {
             return (hours).decimalText(2)
         } else {
-            let totalMinutes = Int(hours * 60)
+            // Arrondi à la minute avant découpage (évite « 2h02 » pour 123 min exactes).
+            let totalMinutes = Int((hours * 60).rounded())
             let h = totalMinutes / 60
             let m = totalMinutes % 60
             return String(format: "%dh%02d", h, m)

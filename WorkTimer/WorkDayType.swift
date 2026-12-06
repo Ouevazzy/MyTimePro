@@ -31,14 +31,18 @@ enum WorkDayType: String, Codable, CaseIterable {
         }
     }
     
+    /// Couleur unique du type, partout dans l'app (liste, calendrier, graphiques).
+    /// Source : DS.Colors. Le férié est violet : le jaune était illisible sur fond clair,
+    /// et la récupération n'est plus verte pour ne pas se confondre avec un solde positif.
     var color: Color {
         switch self {
-        case .work: return .blue
-        case .vacation, .halfDayVacation: return .orange
-        case .sickLeave: return .red
-        case .compensatory: return .green
-        case .training: return .purple
-        case .holiday: return .yellow
+        case .work: return DS.Colors.work
+        case .vacation: return DS.Colors.vacation
+        case .halfDayVacation: return DS.Colors.halfDayVacation
+        case .sickLeave: return DS.Colors.sickLeave
+        case .compensatory: return DS.Colors.compensatory
+        case .training: return DS.Colors.training
+        case .holiday: return DS.Colors.holiday
         }
     }
     

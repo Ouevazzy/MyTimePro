@@ -14,7 +14,8 @@ struct WatchSummaryView: View {
                 summaryRow(
                     title: "watch.summary.overtime".loc,
                     value: WatchFormat.signedHours(seconds: link.overtimeSeconds, decimal: link.useDecimalHours),
-                    color: link.overtimeSeconds < 0 ? .red : .green,
+                    // Mêmes teintes de solde que l'iPhone (catalogue d'assets de la montre).
+                    color: link.overtimeSeconds < 0 ? Color("NegativeBalance") : Color("PositiveBalance"),
                     icon: "clock.arrow.circlepath"
                 )
                 summaryRow(

@@ -40,6 +40,12 @@ struct WorkDayMonthSelection: Hashable {
         calendar.component(.year, from: date) == year &&
         calendar.component(.month, from: date) == month
     }
+
+    /// Date proposée par le bouton + : aujourd'hui si le mois affiché contient aujourd'hui,
+    /// sinon le 1er du mois affiché (même règle que CalendarView.beginAddingWorkDay).
+    func defaultEntryDate(today: Date = Date(), calendar: Calendar = .current) -> Date {
+        contains(today, calendar: calendar) ? calendar.startOfDay(for: today) : startDate
+    }
 }
 
 struct WorkDaysListView: View {
@@ -72,6 +78,8 @@ struct WorkDaysListView: View {
     @State private var cachedMonthlyStats: (totalHours: Double, overtimeSeconds: Int, totalBonus: Double) = (0, 0, 0)
     @State private var loadTask: Task<Void, Never>?
     @State private var searchTask: Task<Void, Never>?
+    /// Repère du cache des stats à l'ouverture d'une fiche : il change à chaque sauvegarde.
+    @State private var statsStampAtEditorOpen: Date?
 
     // MARK: - Computed Properties
     private var currentMonth: Int {
@@ -95,7 +103,7 @@ struct WorkDaysListView: View {
     }
 
     private var defaultNewWorkDayDate: Date {
-        visibleMonth.startDate
+        visibleMonth.defaultEntryDate()
     }
 
     // MARK: - Body
@@ -112,7 +120,9 @@ struct WorkDaysListView: View {
                 Text("workdays.readError".localized)
                 Button("action.retry".localized) { filterWorkDaysAsync() }
             }
-            if isFilteringData {
+            // Indicateur seulement tant qu'aucune donnée n'est chargée pour ce mois :
+            // un rechargement garde la liste affichée et la met à jour en place.
+            if isFilteringData && lastLoadedMonth != visibleMonth {
                 ProgressView("loading".localized)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if readFailed && (lastLoadedMonth != visibleMonth || noResults) {
@@ -181,18 +191,20 @@ struct WorkDaysListView: View {
             }
         }
         .sheet(isPresented: $showAddWorkDayView, onDismiss: {
-            filterWorkDaysAsync()
+            reloadIfEditorSaved()
         }) {
             NavigationStack {
                 AddEditWorkDayView(workDay: WorkDay(date: defaultNewWorkDayDate, type: .work))
             }
+            .onAppear { statsStampAtEditorOpen = StatsCache.shared.lastUpdate }
         }
         .sheet(item: $selectedWorkDay, onDismiss: {
-            filterWorkDaysAsync()
+            reloadIfEditorSaved()
         }) { workDay in
             NavigationStack {
                 AddEditWorkDayView(workDay: workDay)
             }
+            .onAppear { statsStampAtEditorOpen = StatsCache.shared.lastUpdate }
         }
         .alert("delete.confirm.title".localized, isPresented: $showingDeleteConfirmation) {
             Button("action.cancel".localized, role: .cancel) { }
@@ -358,8 +370,9 @@ struct WorkDaysListView: View {
         .listSectionSpacing(.compact)
         .scrollContentBackground(.hidden)
         .refreshable {
-            // Rafraîchir les données
+            // Rafraîchir les données en gardant la liste affichée
             filterWorkDaysAsync()
+            _ = await loadTask?.value
         }
         .environment(\.editMode, isEditMode ? .constant(.active) : .constant(.inactive))
     }
@@ -505,6 +518,14 @@ struct WorkDaysListView: View {
         }
     }
     
+    /// Après fermeture d'une fiche : recharge seulement si une journée a été enregistrée.
+    /// AddEditWorkDayView invalide le cache des stats (lastUpdate) à chaque sauvegarde ;
+    /// « Annuler » ne le touche pas.
+    private func reloadIfEditorSaved() {
+        guard StatsCache.shared.lastUpdate != statsStampAtEditorOpen else { return }
+        filterWorkDaysAsync()
+    }
+
     /// Applique les filtres de recherche et de type
     private func applySearchAndTypeFilterAsync() {
         searchTask?.cancel()
@@ -792,72 +813,18 @@ struct WeekSectionHeader: View {
 
             if overtimeSeconds != 0 {
                 let balance = WorkTimeCalculations.formattedSecondsTruncated(overtimeSeconds)
-                Text(overtimeSeconds > 0 ? "+\(balance)" : balance)
+                let signedBalance = overtimeSeconds > 0 ? "+\(balance)" : balance
+                Text(signedBalance)
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(overtimeSeconds > 0 ? Color.green : Color.red)
-                    .accessibilityLabel("stats.overtimeHours".localized)
+                    .foregroundStyle(overtimeSeconds > 0 ? DS.Colors.positive : DS.Colors.negative)
+                    // VoiceOver : libellé selon le signe, puis le solde signé.
+                    .accessibilityLabel(overtimeSeconds > 0 ? "stats.overtimeHours".localized : "stats.missingHours".localized)
+                    .accessibilityValue(signedBalance)
             }
         }
         .textCase(nil)
         .accessibilityElement(children: .combine)
-    }
-}
-
-struct CustomSectionHeader: View {
-    let date: String
-    let isToday: Bool
-    var entryCount: Int = 1
-    var dailyOvertimeSeconds: Int = 0
-    var isEditMode: Bool = false
-    var isSelected: Bool = false
-    var onToggleSelection: (() -> Void)? = nil
-    
-    var body: some View {
-        HStack {
-            if isEditMode {
-                Button(action: {
-                    onToggleSelection?()
-                }) {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? .blue : .gray)
-                        .font(.title3)
-                }
-                .padding(.trailing, 8)
-                .transition(.scale.combined(with: .opacity))
-            }
-            
-            Text(date)
-                .font(.headline)
-            
-            if isToday {
-                Text("calendar.today".localized)
-                    .font(.caption)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(.blue.opacity(0.2))
-                    .foregroundStyle(.blue)
-                    .cornerRadius(4)
-            }
-            
-            Spacer()
-
-            if entryCount > 1 {
-                Label("workDays.entries.count".localized(entryCount), systemImage: "rectangle.stack.fill")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                let formattedBalance = WorkTimeCalculations.formattedSecondsTruncated(dailyOvertimeSeconds)
-                Label(
-                    dailyOvertimeSeconds > 0 ? "+\(formattedBalance)" : formattedBalance,
-                    systemImage: dailyOvertimeSeconds >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill"
-                )
-                .font(.caption.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(dailyOvertimeSeconds >= 0 ? Color.green : Color.red)
-                .accessibilityLabel("stats.overtimeHours".localized)
-            }
-        }
     }
 }
 
@@ -933,21 +900,24 @@ struct WorkDayRow: View, Equatable {
                             .monospacedDigit()
                     } else {
                         // HStack plutôt que Label : dans une List, Label agrandit l'icône.
+                        // Couleur du type sur l'icône seulement : teal et mint sont trop clairs
+                        // pour du texte (contraste < 3:1 sur fond clair), le libellé reste en .primary.
                         HStack(spacing: 6) {
                             Image(systemName: workDay.type.icon)
                                 .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(workDay.type.color)
                                 .accessibilityHidden(true)
                             Text(workDay.type.localizedName)
                                 .font(.body.weight(.medium))
+                                .foregroundStyle(.primary)
                         }
-                        .foregroundStyle(workDay.type.color)
                     }
 
                     Spacer()
 
                     if showsOvertime && workDay.type == .work && workDay.overtimeSeconds != 0 {
                         Text((workDay.overtimeSeconds > 0 ? "+" : "") + workDay.formattedOvertimeHours)
-                            .foregroundStyle(workDay.overtimeSeconds > 0 ? Color.green : Color.red)
+                            .foregroundStyle(workDay.overtimeSeconds > 0 ? DS.Colors.positive : DS.Colors.negative)
                             .font(.system(.callout, design: .rounded))
                             .fontWeight(.medium)
                             .monospacedDigit()
@@ -999,11 +969,11 @@ struct MonthlyStatsHeader: View {
                     .font(.system(.subheadline, design: .rounded))
                     .fontWeight(.semibold)
                     .monospacedDigit()
-                    .foregroundStyle(stats.overtimeSeconds >= 0 ? Color.green : Color.red)
+                    .foregroundStyle(stats.overtimeSeconds >= 0 ? DS.Colors.positive : DS.Colors.negative)
                     .contentTransition(.numericText(countsDown: stats.overtimeSeconds < 0))
             } icon: {
                 Image(systemName: stats.overtimeSeconds >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
-                    .foregroundStyle(stats.overtimeSeconds >= 0 ? Color.green : Color.red)
+                    .foregroundStyle(stats.overtimeSeconds >= 0 ? DS.Colors.positive : DS.Colors.negative)
             }
 
             if stats.totalBonus > 0 {
