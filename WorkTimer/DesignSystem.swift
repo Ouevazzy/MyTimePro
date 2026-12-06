@@ -109,6 +109,12 @@ enum DS {
         static let progress = SwiftUI.Animation.spring(response: 0.7, dampingFraction: 0.72)
     }
 
+    // MARK: - Layout
+    enum Layout {
+        /// Largeur de lecture maximale du contenu en largeur régulière (iPad).
+        static let readableWidth: CGFloat = 700
+    }
+
     // MARK: - Touch Targets
     enum Touch {
         /// Taille minimale Apple HIG pour les cibles tactiles
@@ -198,6 +204,26 @@ extension View {
         DSGlassEffectGroup(spacing: spacing) {
             self
         }
+    }
+
+    /// Largeur de lecture : en largeur régulière (iPad, paysage), le contenu est limité
+    /// à `DS.Layout.readableWidth` et centré. En largeur compacte (iPhone), rien ne change.
+    func dsReadableWidth() -> some View {
+        modifier(DSReadableWidthModifier())
+    }
+}
+
+private struct DSReadableWidthModifier: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    func body(content: Content) -> some View {
+        let isRegular = horizontalSizeClass == .regular
+        // Cadres sans contrainte (nil) en largeur compacte : mise en page inchangée.
+        // Une seule branche pour garder l'identité de la vue (et son état) quand
+        // la classe de taille change en multitâche.
+        content
+            .frame(maxWidth: isRegular ? DS.Layout.readableWidth : nil)
+            .frame(maxWidth: isRegular ? .infinity : nil)
     }
 }
 

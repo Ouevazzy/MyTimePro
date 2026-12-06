@@ -108,6 +108,7 @@ struct EntryCheckView: View {
         switch kind {
         case .missingDay: "calendar.badge.exclamationmark"
         case .missingEnd: "clock.badge.exclamationmark"
+        case .overlap: "square.on.square"
         case .shortBreak: "pause.circle"
         }
     }
@@ -116,6 +117,7 @@ struct EntryCheckView: View {
         switch kind {
         case .missingDay: "entryCheck.missingDay".localized
         case .missingEnd: "entryCheck.missingEnd".localized
+        case .overlap: "entryCheck.overlap".localized
         case .shortBreak(let minutes, let minimum): "entryCheck.shortBreak".localized(minutes, minimum)
         }
     }

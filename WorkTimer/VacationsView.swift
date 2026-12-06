@@ -72,6 +72,7 @@ struct VacationsView: View {
         ($0.typeRawValue == "workDayType.vacation" || $0.typeRawValue == "workDayType.halfDayVacation")
     }, sort: \WorkDay.date, order: .reverse) private var workDays: [WorkDay]
     @State private var selectedYear: Int
+    @State private var showAddVacation = false
     
     let settings = UserSettings.shared
     
@@ -152,6 +153,25 @@ struct VacationsView: View {
                     Button("action.close".localized) {
                         dismiss()
                     }
+                }
+                // Saisie d'un congé, sur un ou plusieurs jours.
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showAddVacation = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("action.add".localized)
+                    .accessibilityIdentifier("vacations.add")
+                }
+            }
+            .sheet(isPresented: $showAddVacation) {
+                NavigationStack {
+                    AddEditWorkDayView(workDay: WorkDay(
+                        date: Calendar.current.startOfDay(for: Date()),
+                        breakDuration: 0,
+                        type: .vacation
+                    ))
                 }
             }
         }
@@ -305,17 +325,9 @@ struct VacationsView: View {
         days.decimalText(1) + " " + "time.days.short".localized
     }
 
+    /// Jours convertis en heures (formateur partagé).
     private func formatDaysAsHours(_ days: Double) -> String {
-        let hours = days * settings.standardDailyHours
-        if settings.useDecimalHours {
-            return hours.decimalText(1) + "time.hours.short".localized
-        } else {
-            let totalMinutes = Int(round(hours * 60))
-            let h = abs(totalMinutes / 60)
-            let m = abs(totalMinutes % 60)
-            let sign = hours < 0 ? "-" : ""
-            return String(format: "%@%dh%02d", sign, h, m)
-        }
+        WorkTimeCalculations.formattedDaysAsHours(days)
     }
 
     private var vacationsList: some View {
@@ -396,7 +408,7 @@ struct VacationRow: View {
                         .foregroundStyle(.secondary)
                     
                     let hours = days * standardDailyHours
-                    Text("\(durationLabel) (\(hours.decimalText(1) + "time.hours.short".localized))")
+                    Text("\(durationLabel) (\(WorkTimeCalculations.hoursFormatter(fractionDigits: 1).string(hours: hours)))")
                         .font(.subheadline)
                         .fontWeight(.medium)
                         .foregroundStyle(.orange)

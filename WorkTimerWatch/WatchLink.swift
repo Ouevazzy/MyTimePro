@@ -19,6 +19,9 @@ enum WatchKeys {
     static let breakSeconds = "break"
     static let type = "type"
     static let bonus = "bonus"
+    /// Commandes du chrono envoyées avant celle-ci par transferUserInfo et pas encore
+    /// confirmées : l'iPhone les traite d'abord, dans l'ordre (doublons écartés).
+    static let precedingCommands = "preceding"
 
     static let overtimeSeconds = "overtimeSeconds"
     static let weeklyHours = "weeklyHours"
@@ -57,6 +60,18 @@ final class WatchLink: NSObject, WCSessionDelegate {
     var lastSubmission = UserDefaults.standard.string(forKey: "watch.lastSubmission")
     var submissionStatus = UserDefaults.standard.string(forKey: "watch.submissionStatus") ?? ""
     private var pendingTimerID = UserDefaults.standard.string(forKey: "watch.pendingTimerID")
+
+    /// Envois vers l'iPhone, dans l'ordre (persistés) : la tête est l'envoi en cours.
+    @ObservationIgnored private var outbox: [[String: Any]] =
+        UserDefaults.standard.array(forKey: "watch.outbox") as? [[String: Any]] ?? []
+    @ObservationIgnored private var isSendingMessage = false
+    /// Commandes du chrono parties par transferUserInfo, dans l'ordre, que l'iPhone
+    /// n'a pas encore confirmées (persistées). Un transfert livré à l'iPhone n'est pas
+    /// forcément traité : l'app iPhone peut être fermée. Elles sont jointes au
+    /// prochain message direct pour que l'iPhone ne les applique jamais après lui.
+    @ObservationIgnored private var awaitingTimerCommands: [[String: Any]] =
+        UserDefaults.standard.array(forKey: "watch.awaitingTimerCommands") as? [[String: Any]] ?? []
+    private static let awaitingTimerCommandsLimit = 20
 
     private override init() { super.init() }
 
@@ -134,7 +149,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         lastSubmission = id
         UserDefaults.standard.set(id, forKey: "watch.lastSubmission")
         setSubmissionStatus("pending")
-        WCSession.default.transferUserInfo([
+        deliver([
             "submissionID": id,
             WatchKeys.command: "createDay",
             WatchKeys.date: date.timeIntervalSince1970,
@@ -151,8 +166,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
         let id = UUID().uuidString
         pendingTimerID = id
         UserDefaults.standard.set(id, forKey: "watch.pendingTimerID")
-        // One ordered transport also preserves pause/resume order across reconnection.
-        WCSession.default.transferUserInfo([
+        deliver([
             WatchKeys.command: command, "timerCommandID": id,
             WatchKeys.start: sessionStart.timeIntervalSince1970,
             WatchKeys.end: date.timeIntervalSince1970
@@ -170,11 +184,107 @@ final class WatchLink: NSObject, WCSessionDelegate {
         UserDefaults.standard.set(status, forKey: "watch.submissionStatus")
     }
 
-    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        guard let id = userInfo["submissionID"] as? String, let saved = userInfo["saved"] as? Bool else { return }
-        Task { @MainActor in
-            if lastSubmission == id { setSubmissionStatus(saved ? "saved" : "failed") }
+    // MARK: - Transport vers l'iPhone
+
+    /// Envoie une commande ou une journée en gardant l'ordre. iPhone joignable :
+    /// message direct, qui réveille l'app iPhone en arrière-plan. Sinon, ou en cas
+    /// d'erreur : transferUserInfo, qui attend le prochain lancement de l'app.
+    /// Les deux voies ne gardent pas l'ordre entre elles : un message direct emporte
+    /// les commandes du chrono encore en attente sur transferUserInfo, et l'iPhone
+    /// ignore un identifiant déjà traité si les deux voies livrent le même envoi.
+    private func deliver(_ payload: [String: Any]) {
+        outbox.append(payload)
+        saveOutbox()
+        flushOutbox()
+    }
+
+    private func flushOutbox() {
+        let session = WCSession.default
+        // Un seul message direct à la fois ; la file reprend à l'activation.
+        while !isSendingMessage, let payload = outbox.first, session.activationState == .activated {
+            guard session.isReachable else {
+                transferInOrder(payload)
+                popOutbox()
+                continue
+            }
+            var message = payload
+            if Self.isTimerCommand(payload), !awaitingTimerCommands.isEmpty {
+                message[WatchKeys.precedingCommands] = awaitingTimerCommands
+            }
+            isSendingMessage = true
+            session.sendMessage(message, replyHandler: { reply in
+                Task { @MainActor in self.messageDidFinish(payload, reply: reply) }
+            }, errorHandler: { _ in
+                Task { @MainActor in self.messageDidFail(payload) }
+            })
         }
+    }
+
+    private func messageDidFinish(_ payload: [String: Any], reply: [String: Any]) {
+        popOutbox()
+        isSendingMessage = false
+        // Commande du chrono traitée : celles qu'elle emportait l'ont été avant elle.
+        if Self.isTimerCommand(payload), reply["ok"] as? Bool == true {
+            setAwaitingTimerCommands([])
+        }
+        applySubmissionResult(reply)
+        flushOutbox()
+    }
+
+    /// iPhone devenu injoignable ou délai dépassé : repli sur transferUserInfo,
+    /// avec le même identifiant pour que l'iPhone écarte un éventuel doublon.
+    private func messageDidFail(_ payload: [String: Any]) {
+        transferInOrder(payload)
+        popOutbox()
+        isSendingMessage = false
+        flushOutbox()
+    }
+
+    /// transferUserInfo garde l'ordre entre ses propres envois ; une commande du
+    /// chrono reste en attente de confirmation pour être jointe au prochain message direct.
+    private func transferInOrder(_ payload: [String: Any]) {
+        WCSession.default.transferUserInfo(payload)
+        guard Self.isTimerCommand(payload) else { return }
+        var awaiting = awaitingTimerCommands + [payload]
+        if awaiting.count > Self.awaitingTimerCommandsLimit {
+            awaiting.removeFirst(awaiting.count - Self.awaitingTimerCommandsLimit)
+        }
+        setAwaitingTimerCommands(awaiting)
+    }
+
+    /// L'iPhone a traité la commande `id` : elle et celles d'avant ne sont plus en attente.
+    private func confirmTimerCommand(_ id: String) {
+        guard let index = awaitingTimerCommands.firstIndex(where: { $0["timerCommandID"] as? String == id }) else { return }
+        setAwaitingTimerCommands(Array(awaitingTimerCommands.dropFirst(index + 1)))
+    }
+
+    private func setAwaitingTimerCommands(_ commands: [[String: Any]]) {
+        awaitingTimerCommands = commands
+        UserDefaults.standard.set(commands, forKey: "watch.awaitingTimerCommands")
+    }
+
+    private static func isTimerCommand(_ payload: [String: Any]) -> Bool {
+        payload["timerCommandID"] is String
+    }
+
+    private func popOutbox() {
+        guard !outbox.isEmpty else { return }
+        outbox.removeFirst()
+        saveOutbox()
+    }
+
+    private func saveOutbox() {
+        UserDefaults.standard.set(outbox, forKey: "watch.outbox")
+    }
+
+    /// Résultat d'une journée envoyée, reçu en réponse directe ou par transferUserInfo.
+    private func applySubmissionResult(_ info: [String: Any]) {
+        guard let id = info["submissionID"] as? String, let saved = info["saved"] as? Bool else { return }
+        if lastSubmission == id { setSubmissionStatus(saved ? "saved" : "failed") }
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        Task { @MainActor in applySubmissionResult(userInfo) }
     }
 
     // MARK: - Réception du résumé
@@ -188,6 +298,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
             if let v = context[WatchKeys.currencyCode] as? String { currencyCode = v }
             if let v = context[WatchKeys.hourlyRate] as? Double { hourlyRate = v }
 
+            if let lastID = context["lastTimerCommandID"] as? String {
+                confirmTimerCommand(lastID)
+            }
             if let pendingTimerID {
                 guard context["lastTimerCommandID"] as? String == pendingTimerID else { return }
                 self.pendingTimerID = nil
@@ -208,7 +321,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
     // MARK: - WCSessionDelegate
 
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
-        Task { @MainActor in isReachable = session.isReachable }
+        Task { @MainActor in
+            isReachable = session.isReachable
+            // Envois restés en file (session pas encore active, app fermée pendant un envoi).
+            flushOutbox()
+        }
         apply(session.receivedApplicationContext)
     }
 

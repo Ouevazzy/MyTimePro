@@ -82,6 +82,14 @@ struct WorkTimerApp: App {
 
         isCloudKitEnabled = cloudEnabled
         AppModelContainer.shared = container
+
+        // Imports iCloud : rapprochement du solde et rafraîchissement des écrans.
+        // Démarré tôt pour que nos propres écritures du lancement portent déjà
+        // l'auteur de l'app. Jamais en tests ni dans les aperçus.
+        let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+        if cloudEnabled && !isRunningTests && !isPreview {
+            WorkDayRemoteChangeObserver.shared.start(container: container)
+        }
     }
     
     var body: some Scene {
@@ -100,7 +108,6 @@ struct WorkTimerApp: App {
                     configureTips()
                     SiriSummaryCacheService().refresh(using: container.mainContext)
                     SiriShortcutsHelper.shared.refreshAppShortcutParametersIfNeeded()
-                    PhoneWatchConnectivity.shared.start(context: container.mainContext)
                     NotificationService.shared.refreshForgottenTimerReminder()
 
                     // Crash reporting & analytics — non bloquant
@@ -172,7 +179,7 @@ struct WorkTimerApp: App {
             let count = try WorkDay.reconcileAllDailyOvertime(in: container.mainContext)
             if count > 0 {
                 try container.mainContext.save()
-                StatsCache.shared.invalidateAll()
+                WorkDayRepository(modelContext: container.mainContext).publishChanges()
                 AppLogger.info("\(count) solde(s) journalier(s) réconcilié(s)", category: AppLogger.data)
             }
             UserDefaults.standard.set(rulesVersion, forKey: versionKey)

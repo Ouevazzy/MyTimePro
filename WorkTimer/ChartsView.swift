@@ -93,6 +93,8 @@ struct ChartsView: View {
             }
             .dsGlassEffectGroup()
             .padding()
+            // iPad : colonne de lecture centrée, la zone de défilement reste pleine largeur.
+            .dsReadableWidth()
         }
         .dsScreenBackground(.teal)
         .scrollEdgeEffectStyle(.soft, for: .vertical)
@@ -104,6 +106,10 @@ struct ChartsView: View {
         .sensoryFeedback(.selection, trigger: selectedChartType)
         .task(id: ChartsLoadIdentity(year: selectedYear, revision: dataRevision)) {
             loadChartData()
+        }
+        // Journées enregistrées ici ou reçues d'iCloud : relecture (lecture seule).
+        .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
+            dataRevision += 1
         }
         .onChange(of: selectedChartType) { _, _ in
             restartChartAnimation()

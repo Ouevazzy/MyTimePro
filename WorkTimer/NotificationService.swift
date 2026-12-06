@@ -8,6 +8,7 @@
 import Foundation
 import UserNotifications
 import SwiftUI
+import SwiftData
 
 @MainActor
 @Observable
@@ -19,6 +20,9 @@ class NotificationService {
     private(set) var isAuthorized = false
     private(set) var pendingNotifications: [UNNotificationRequest] = []
     private static let testNotificationDelay: TimeInterval = 5
+    /// Replanification en cours : les demandes sont traitées l'une après l'autre.
+    @ObservationIgnored private var reminderTask: Task<Void, Never>?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
     
     // MARK: - User Defaults Keys
     private enum Keys {
@@ -129,14 +133,32 @@ class NotificationService {
     
     // MARK: - Notification Identifiers
     private enum NotificationID {
+        /// Anciens rappels répétés (un par jour de semaine) : supprimés à chaque replanification.
         static let morningReminder = "com.worktimer.morning-reminder"
         static let eveningReminder = "com.worktimer.evening-reminder"
         static let forgottenTimer = "com.worktimer.forgotten-timer"
+
+        static var legacyReminders: [String] {
+            (0..<7).flatMap { ["\(morningReminder)-\($0)", "\(eveningReminder)-\($0)"] }
+        }
     }
     
     // MARK: - Initialization
     private init() {
         checkAuthorizationStatus()
+        observeAppEvents()
+    }
+
+    /// Les rappels ponctuels sont recalculés au retour au premier plan (nouveau jour,
+    /// langue changée) et après chaque écriture de journées, locale ou reçue d'iCloud.
+    /// Le lancement passe par `refreshForgottenTimerReminder()` (WorkTimerApp).
+    private func observeAppEvents() {
+        let center = NotificationCenter.default
+        for name in [UIApplication.willEnterForegroundNotification, .workDaysDidChange] {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleNotifications() }
+            })
+        }
     }
     
     // MARK: - Authorization
@@ -169,87 +191,128 @@ class NotificationService {
     }
     
     // MARK: - Scheduling
+
+    /// Replanifie les rappels d'arrivée et de départ des 7 prochains jours.
+    /// Les demandes rapprochées sont regroupées : seule la dernière va au bout.
     func scheduleNotifications() {
-        // Annuler toutes les notifications existantes pour les rappels
-        var idsToRemove: [String] = []
-        for i in 0..<7 {
-            idsToRemove.append("\(NotificationID.morningReminder)-\(i)")
-            idsToRemove.append("\(NotificationID.eveningReminder)-\(i)")
+        let previous = reminderTask
+        previous?.cancel()
+        reminderTask = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await replanReminders()
         }
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: idsToRemove)
-        
-        guard isAuthorized else { return }
-        
-        let selectedDays = reminderDays
-        
-        // Rappel du matin
-        if morningReminderEnabled {
-            scheduleDailyReminder(
-                identifier: NotificationID.morningReminder,
-                title: "notification.morning.title".localized,
-                body: "notification.morning.body".localized,
-                time: morningReminderTime,
-                selectedDays: selectedDays
+    }
+
+    /// Notifications ponctuelles plutôt que répétées : chaque jour est décidé selon
+    /// l'horaire, les absences, les entrées et le chrono. Le texte est relu à chaque
+    /// passage, donc toujours dans la langue actuelle de l'app.
+    private func replanReminders() async {
+        let center = UNUserNotificationCenter.current()
+
+        // Retirer les anciens rappels répétés et tous les rappels ponctuels en attente.
+        let pending = await center.pendingNotificationRequests()
+        guard !Task.isCancelled else { return }
+        let planned = pending.map(\.identifier).filter { $0.hasPrefix(ReminderPlanning.identifierPrefix) }
+        center.removePendingNotificationRequests(withIdentifiers: NotificationID.legacyReminders + planned)
+
+        let settings = await center.notificationSettings()
+        isAuthorized = settings.authorizationStatus == .authorized
+        guard isAuthorized, !Task.isCancelled else {
+            refreshPendingNotifications()
+            return
+        }
+
+        let calendar = Calendar.current
+        let now = Date()
+        let reminderSettings = currentReminderSettings(calendar: calendar)
+        let entries = reminderSettings.hasEnabledReminder
+            ? upcomingEntries(from: now, calendar: calendar)
+            : []
+        let holidays = upcomingHolidays(from: now, calendar: calendar)
+        let reminders = ReminderPlanning.plan(
+            settings: reminderSettings,
+            entries: entries,
+            isTimerRunning: TimerManager.shared.isActive,
+            now: now,
+            calendar: calendar,
+            expectedHours: { UserSettings.shared.expectedDailyHours(for: $0, calendar: calendar) },
+            isHoliday: { holidays.contains(calendar.startOfDay(for: $0)) }
+        )
+
+        for reminder in reminders {
+            guard !Task.isCancelled else { return }
+            let content = UNMutableNotificationContent()
+            switch reminder.kind {
+            case .arrival:
+                content.title = "notification.morning.title".localized
+                content.body = "notification.morning.body".localized
+            case .departure:
+                content.title = "notification.evening.title".localized
+                content.body = "notification.evening.body".localized
+            }
+            content.sound = .default
+            content.badge = 1
+
+            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.fireDate)
+            let request = UNNotificationRequest(
+                identifier: reminder.identifier,
+                content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             )
+
+            do {
+                try await center.add(request)
+            } catch {
+                AppLogger.error("Erreur lors de la planification", category: AppLogger.general, error: error)
+            }
         }
-        
-        // Rappel du soir
-        if eveningReminderEnabled {
-            scheduleDailyReminder(
-                identifier: NotificationID.eveningReminder,
-                title: "notification.evening.title".localized,
-                body: "notification.evening.body".localized,
-                time: eveningReminderTime,
-                selectedDays: selectedDays
-            )
-        }
-        
+
         // Mettre à jour la liste des notifications en attente
         refreshPendingNotifications()
     }
-    
-    private func scheduleDailyReminder(
-        identifier: String,
-        title: String,
-        body: String,
-        time: Date,
-        selectedDays: [Bool]
-    ) {
-        let calendar = Calendar.current
-        let hour = calendar.component(.hour, from: time)
-        let minute = calendar.component(.minute, from: time)
-        
-        // Mapper les jours (lundi=0 -> dimanche=6)
-        // vers les weekdays du Calendar (dimanche=1, lundi=2, ..., samedi=7)
-        let weekdayMapping = [2, 3, 4, 5, 6, 7, 1] // lun, mar, mer, jeu, ven, sam, dim
-        
-        for (index, isEnabled) in selectedDays.enumerated() {
-            guard isEnabled else { continue }
-            
-            var dateComponents = DateComponents()
-            dateComponents.hour = hour
-            dateComponents.minute = minute
-            dateComponents.weekday = weekdayMapping[index]
-            
-            let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: true)
-            
-            let content = UNMutableNotificationContent()
-            content.title = title
-            content.body = body
-            content.sound = .default
-            content.badge = 1
-            
-            let request = UNNotificationRequest(
-                identifier: "\(identifier)-\(index)",
-                content: content,
-                trigger: trigger
-            )
-            
-            UNUserNotificationCenter.current().add(request) { error in
-                if let error = error {
-                    AppLogger.error("Erreur lors de la planification: \(error)", category: AppLogger.general)
-                }
+
+    /// Réglages actuels (heures, activation, jours) pour la logique pure.
+    private func currentReminderSettings(calendar: Calendar) -> ReminderPlanning.Settings {
+        let morning = calendar.dateComponents([.hour, .minute], from: morningReminderTime)
+        let evening = calendar.dateComponents([.hour, .minute], from: eveningReminderTime)
+        return ReminderPlanning.Settings(
+            arrival: .init(isEnabled: morningReminderEnabled, hour: morning.hour ?? 8, minute: morning.minute ?? 0),
+            departure: .init(isEnabled: eveningReminderEnabled, hour: evening.hour ?? 17, minute: evening.minute ?? 30),
+            activeDays: reminderDays
+        )
+    }
+
+    /// Fériés du canton choisi (si la fonction est active) sur l'horizon planifié, ramenés au début du jour.
+    /// Un 1er mai férié l'après-midi seulement reste un jour travaillé.
+    private func upcomingHolidays(from now: Date, calendar: Calendar) -> Set<Date> {
+        guard let region = UserSettings.shared.activeHolidayRegion else { return [] }
+        let start = calendar.startOfDay(for: now)
+        let last = calendar.date(byAdding: .day, value: ReminderPlanning.horizonDays, to: start) ?? start
+        let years = Set([start, last].map { calendar.component(.year, from: $0) })
+        return Set(years.flatMap { region.holidays(in: $0) }
+            .filter { !$0.isAfternoonOnly }
+            .map { calendar.startOfDay(for: $0.date) })
+    }
+
+    /// Entrées des jours planifiés, lues dans le contexte principal de l'app (lecture seule).
+    private func upcomingEntries(from now: Date, calendar: Calendar) -> [ReminderPlanning.Entry] {
+        guard let context = AppModelContainer.shared?.mainContext else { return [] }
+        let start = calendar.startOfDay(for: now)
+        guard let end = calendar.date(byAdding: .day, value: ReminderPlanning.horizonDays, to: start) else { return [] }
+
+        let predicate = #Predicate<WorkDay> {
+            $0.date >= start &&
+            $0.date < end &&
+            !$0.isDeleted
+        }
+        do {
+            return try context.fetch(FetchDescriptor<WorkDay>(predicate: predicate)).map {
+                ReminderPlanning.Entry(date: $0.date, type: $0.type, endTime: $0.endTime)
             }
+        } catch {
+            AppLogger.error("Lecture des journées pour les rappels impossible", category: AppLogger.general, error: error)
+            return []
         }
     }
     
@@ -258,6 +321,10 @@ class NotificationService {
     /// Aligne l'unique rappel de chrono oublié sur la session en cours. L'état
     /// est relu après l'attente : un arrêt survenu entre-temps ne laisse aucun rappel.
     func refreshForgottenTimerReminder() {
+        // Appelée au lancement et à chaque changement d'état du chrono
+        // (TimerManager.persist) : le rappel d'arrivée du jour en dépend aussi.
+        scheduleNotifications()
+
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [NotificationID.forgottenTimer])
 
@@ -326,6 +393,147 @@ class NotificationService {
                 AppLogger.error("Erreur test notification: \(error)", category: AppLogger.general)
             }
         }
+    }
+}
+
+// MARK: - Planification des rappels (logique pure)
+
+/// Décide quels rappels d'arrivée et de départ programmer pour les prochains jours.
+/// Aucun état global : toutes les données sont passées en paramètres (testable).
+enum ReminderPlanning {
+    /// Jours planifiés à l'avance, aujourd'hui compris (14 demandes au plus, limite iOS : 64).
+    static let horizonDays = 7
+    /// Préfixe des identifiants des rappels ponctuels.
+    static let identifierPrefix = "com.worktimer.reminder."
+
+    enum Kind: String, CaseIterable, Sendable {
+        case arrival
+        case departure
+    }
+
+    /// Un rappel : activation et heure locale.
+    struct Slot: Equatable, Sendable {
+        var isEnabled: Bool
+        var hour: Int
+        var minute: Int
+    }
+
+    struct Settings: Equatable, Sendable {
+        var arrival: Slot
+        var departure: Slot
+        /// Jours choisis dans les réglages des rappels (lundi = 0 … dimanche = 6).
+        var activeDays: [Bool]
+
+        var hasEnabledReminder: Bool { arrival.isEnabled || departure.isEnabled }
+    }
+
+    /// Ce que la planification doit savoir d'une entrée.
+    struct Entry: Equatable, Sendable {
+        var date: Date
+        var type: WorkDayType
+        var endTime: Date?
+    }
+
+    struct Reminder: Equatable, Sendable {
+        let kind: Kind
+        /// Début du jour concerné.
+        let day: Date
+        let fireDate: Date
+        let identifier: String
+    }
+
+    /// Types qui couvrent la journée entière : aucun pointage n'est attendu.
+    /// La formation est saisie pour toute la journée, sans heures.
+    /// La demi-journée de congé laisse l'autre moitié à pointer.
+    static func coversWholeDay(_ type: WorkDayType) -> Bool {
+        switch type {
+        case .vacation, .sickLeave, .holiday, .compensatory, .training:
+            return true
+        case .work, .halfDayVacation:
+            return false
+        }
+    }
+
+    /// Rappels à programmer, triés par date.
+    /// - Jours sautés : non choisis dans les réglages, non travaillés selon l'horaire
+    ///   (`expectedHours` nul), fériés du canton (`isHoliday`, début du jour),
+    ///   ou couverts par une absence d'une journée entière.
+    /// - Arrivée sautée si une entrée existe déjà ce jour-là, ou aujourd'hui si le chrono tourne.
+    /// - Départ sauté si une plage de travail terminée existe déjà ce jour-là, sauf s'il reste
+    ///   une plage ouverte ou si le chrono tourne aujourd'hui (plusieurs plages par jour).
+    /// - Heures déjà passées ignorées.
+    static func plan(
+        settings: Settings,
+        entries: [Entry],
+        isTimerRunning: Bool,
+        now: Date,
+        calendar: Calendar,
+        horizonDays: Int = ReminderPlanning.horizonDays,
+        expectedHours: (Date) -> Double,
+        isHoliday: (Date) -> Bool = { _ in false }
+    ) -> [Reminder] {
+        guard settings.hasEnabledReminder, horizonDays > 0 else { return [] }
+
+        let today = calendar.startOfDay(for: now)
+        let entriesByDay = Dictionary(grouping: entries) { calendar.startOfDay(for: $0.date) }
+        var reminders: [Reminder] = []
+
+        for offset in 0..<horizonDays {
+            guard let shifted = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            let day = calendar.startOfDay(for: shifted)
+
+            let weekdayIndex = UserSettings.weekdayIndex(for: day, calendar: calendar)
+            guard settings.activeDays.indices.contains(weekdayIndex),
+                  settings.activeDays[weekdayIndex],
+                  expectedHours(day) > 0,
+                  !isHoliday(day)
+            else { continue }
+
+            let dayEntries = entriesByDay[day] ?? []
+            guard !dayEntries.contains(where: { coversWholeDay($0.type) }) else { continue }
+
+            let timerRunsToday = offset == 0 && isTimerRunning
+            if settings.arrival.isEnabled, dayEntries.isEmpty, !timerRunsToday,
+               let reminder = makeReminder(.arrival, slot: settings.arrival, on: day, after: now, calendar: calendar) {
+                reminders.append(reminder)
+            }
+
+            // Une plage du matin terminée n'empêche pas le départ si une autre plage reste ouverte.
+            let hasFinishedEntry = dayEntries.contains { $0.type == .work && $0.endTime != nil }
+            let hasOpenEntry = dayEntries.contains { $0.type == .work && $0.endTime == nil }
+            let dayIsDone = hasFinishedEntry && !hasOpenEntry && !timerRunsToday
+            if settings.departure.isEnabled, !dayIsDone,
+               let reminder = makeReminder(.departure, slot: settings.departure, on: day, after: now, calendar: calendar) {
+                reminders.append(reminder)
+            }
+        }
+
+        return reminders.sorted { $0.fireDate < $1.fireDate }
+    }
+
+    /// Identifiant stable par type et par jour, p. ex. « com.worktimer.reminder.arrival.2026-12-07 ».
+    static func identifier(for kind: Kind, day: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        let key = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        return "\(identifierPrefix)\(kind.rawValue).\(key)"
+    }
+
+    private static func makeReminder(
+        _ kind: Kind,
+        slot: Slot,
+        on day: Date,
+        after now: Date,
+        calendar: Calendar
+    ) -> Reminder? {
+        guard let fireDate = calendar.date(bySettingHour: slot.hour, minute: slot.minute, second: 0, of: day),
+              fireDate > now
+        else { return nil }
+        return Reminder(
+            kind: kind,
+            day: day,
+            fireDate: fireDate,
+            identifier: identifier(for: kind, day: day, calendar: calendar)
+        )
     }
 }
 

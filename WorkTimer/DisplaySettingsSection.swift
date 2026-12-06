@@ -17,6 +17,10 @@ struct DisplaySettingsSection: View {
             VStack(spacing: DS.Spacing.lg) {
                 Toggle("settings.display.decimalFormat".localized, isOn: $settings.useDecimalHours).tint(.blue)
                 FormatPreviewView(useDecimalHours: settings.useDecimalHours)
+                    // Le widget lit ce réglage dans l'App Group : on le met à jour tout de suite.
+                    .onChange(of: settings.useDecimalHours) { _, newValue in
+                        WidgetSnapshotService.writeHourFormat(useDecimalHours: newValue)
+                    }
 
                 Divider()
 
@@ -42,19 +46,16 @@ struct DisplaySettingsSection: View {
 
 struct FormatPreviewView: View {
     let useDecimalHours: Bool
-    private let examples = [(hours: 7.5, minutes: 30), (hours: 8.0, minutes: 0), (hours: 9.75, minutes: 45)]
+    private let examples: [Double] = [7.5, 8.0, 9.75]
 
     var body: some View {
         VStack(spacing: 12) {
-            ForEach(examples, id: \.hours) { example in
+            ForEach(examples, id: \.self) { hours in
                 HStack {
                     Text("settings.display.example".localized).foregroundStyle(.secondary)
                     Spacer()
-                    if useDecimalHours {
-                        Text((example.hours).decimalText(2) + "h").fontWeight(.medium)
-                    } else {
-                        Text("\(Int(example.hours))h\(String(format: "%02d", example.minutes))").fontWeight(.medium)
-                    }
+                    // Même formateur que l'affichage réel : l'aperçu lui correspond exactement.
+                    Text(HoursFormatter(useDecimalHours: useDecimalHours).string(hours: hours)).fontWeight(.medium)
                 }
                 .padding(.vertical, 5)
             }
@@ -72,14 +73,15 @@ struct ImprovedWeeklyHoursPickerView: View {
     @State private var animateSlider = false
     @State private var selectedPreset: Double?
 
-    let presets: [(label: String, value: Double)] = [
-        ("35h", 35.0), ("37.5h", 37.5), ("39h", 39.0), ("40h", 40.0), ("42h", 42.0)
-    ]
+    /// Préréglages ; libellés construits dans le format de la région (« 37.5 h » / « 37,5 h »).
+    let presets: [(label: String, value: Double)] = [35.0, 37.5, 39.0, 40.0, 42.0].map {
+        (HoursFormatter.decimalText(hours: $0, fractionLength: 0...1), $0)
+    }
 
     var body: some View {
         VStack(spacing: 20) {
             Text("settings.display.weeklyHours".localized).font(.largeTitle).fontWeight(.bold)
-            Text((hours).decimalText(1) + "h")
+            Text(HoursFormatter.decimalText(hours: hours, fractionDigits: 1))
                 .font(.system(size: 60, weight: .bold, design: .rounded)).foregroundStyle(.blue)
                 .padding(.top, 20)
             sliderSection
@@ -102,9 +104,9 @@ struct ImprovedWeeklyHoursPickerView: View {
     private var sliderSection: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("1h").font(.caption).foregroundStyle(.secondary)
+                Text(HoursFormatter.decimalText(hours: 1, fractionDigits: 0)).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Text("80h").font(.caption).foregroundStyle(.secondary)
+                Text(HoursFormatter.decimalText(hours: 80, fractionDigits: 0)).font(.caption).foregroundStyle(.secondary)
             }
             Slider(value: $hours, in: 1...80, step: 0.5)
                 .tint(.blue)

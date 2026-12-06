@@ -188,23 +188,25 @@ struct GetOvertimeIntent: AppIntent {
             return .result(dialog: "\(SiriProAccess.requiredDialog)")
         }
 
+        // Solde cumulé (solde de départ + report des années précédentes), comme l'accueil.
         let overtimeSeconds = SiriSummaryProvider.currentSnapshot().overtimeSeconds
-        
-        let hours = abs(overtimeSeconds) / 3600
-        let minutes = (abs(overtimeSeconds) % 3600) / 60
-        let sign = overtimeSeconds >= 0 ? "+" : "-"
-        let formatted = "\(sign)\(hours)h\(String(format: "%02d", minutes))"
-        
-        let message: String
-        if overtimeSeconds > 0 {
-            message = "siri.dialog.overtime.positive".localized(formatted)
-        } else if overtimeSeconds < 0 {
-            message = "siri.dialog.overtime.negative".localized(formatted)
-        } else {
-            message = "siri.dialog.overtime.zero".localized
+
+        // Formateur partagé, selon le réglage décimal ; le message indique déjà le sens.
+        // Siri prononce la durée longue (« 12 heures et 30 minutes ») : « 12:30 »
+        // serait lu comme une heure de la journée.
+        let formatted = WorkTimeCalculations.formattedSecondsRounded(abs(overtimeSeconds))
+        let spoken = WorkTimeCalculations.spokenSeconds(abs(overtimeSeconds))
+
+        func message(_ duration: String) -> String {
+            if overtimeSeconds > 0 {
+                return "siri.dialog.overtime.positive".localized(duration)
+            } else if overtimeSeconds < 0 {
+                return "siri.dialog.overtime.negative".localized(duration)
+            }
+            return "siri.dialog.overtime.zero".localized
         }
-        
-        return .result(dialog: "\(message)")
+
+        return .result(dialog: IntentDialog(full: "\(message(spoken))", supporting: "\(message(formatted))"))
     }
 }
 
@@ -254,16 +256,16 @@ struct GetWeeklySummaryIntent: AppIntent {
         let vacationBalance = snapshot.vacationBalance
         let weeklyHours = snapshot.weeklyHours
 
-        let hours = abs(overtimeSeconds) / 3600
-        let minutes = (abs(overtimeSeconds) % 3600) / 60
-        let sign = overtimeSeconds >= 0 ? "+" : "-"
-        let overtimeFormatted = "\(sign)\(hours)h\(String(format: "%02d", minutes))"
+        let overtimeFormatted = WorkTimeCalculations.formattedSignedSecondsRounded(overtimeSeconds)
+        // Version prononcée : durée longue avec son signe (voir GetOvertimeIntent).
+        let overtimeSpoken = WorkTimeCalculations.spokenSignedSeconds(overtimeSeconds)
 
         let weeklyFormatted = weeklyHours.formatted(.number.precision(.fractionLength(1)))
         let vacationFormatted = vacationBalance.formatted(.number.precision(.fractionLength(1)))
         let message = "siri.dialog.weeklySummary".localized(weeklyFormatted, overtimeFormatted, vacationFormatted)
+        let spokenMessage = "siri.dialog.weeklySummary".localized(weeklyFormatted, overtimeSpoken, vacationFormatted)
 
-        return .result(dialog: "\(message)")
+        return .result(dialog: IntentDialog(full: "\(spokenMessage)", supporting: "\(message)"))
     }
 }
 

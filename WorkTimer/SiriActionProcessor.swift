@@ -23,13 +23,9 @@ struct SiriActionProcessor {
             return
         }
 
-        _ = try WorkDay.reconcileDailyOvertime(
-            in: modelContext,
-            for: [affectedDate],
-            calendar: calendar
-        )
-        try modelContext.save()
-        SiriSummaryCacheService(calendar: calendar).refresh(using: modelContext)
+        // Rapprochement, sauvegarde, stats, Siri, widget et montre.
+        try WorkDayRepository(modelContext: modelContext, calendar: calendar)
+            .save(touching: [affectedDate])
     }
 
     private func applyArrival(at arrivalTime: Date) throws {
@@ -39,8 +35,6 @@ struct SiriActionProcessor {
         let existingWorkDay = try entries(on: date).first { $0.type == .work && $0.endTime == nil }
         let workDay = existingWorkDay ?? WorkDay(date: date, type: .work)
         let isNew = existingWorkDay == nil
-        let previousDate = workDay.date
-        let previousType = workDay.type
 
         if isNew {
             modelContext.insert(workDay)
@@ -62,8 +56,6 @@ struct SiriActionProcessor {
             workDay.overtimeSeconds = 0
             markModified(workDay)
         }
-
-        StatsCache.shared.onWorkDayChanged(workDay, previousDate: previousDate, previousType: previousType)
     }
 
     /// Écart maximal entre la fin d'une plage terminée et un « Départ » pour le
@@ -124,16 +116,12 @@ struct SiriActionProcessor {
         endTime: Date,
         breakDuration: TimeInterval
     ) {
-        let previousDate = workDay.date
-        let previousType = workDay.type
-
         if isNew {
             modelContext.insert(workDay)
         }
 
         workDay.date = calendar.startOfDay(for: endTime)
         workDay.updateData(startTime: startTime, endTime: endTime, breakDuration: breakDuration)
-        StatsCache.shared.onWorkDayChanged(workDay, previousDate: previousDate, previousType: previousType)
     }
 
     /// Plage de travail terminée à corriger pour ce départ : celle qui le contient
@@ -164,8 +152,6 @@ struct SiriActionProcessor {
         let existingWorkDay = try entries(on: date).first { $0.type == type }
         let workDay = existingWorkDay ?? WorkDay(date: date, type: type)
         let isNew = existingWorkDay == nil
-        let previousDate = workDay.date
-        let previousType = workDay.type
 
         if isNew {
             modelContext.insert(workDay)
@@ -193,8 +179,6 @@ struct SiriActionProcessor {
         } else {
             workDay.updateData(startTime: nil, endTime: nil, breakDuration: 0)
         }
-
-        StatsCache.shared.onWorkDayChanged(workDay, previousDate: previousDate, previousType: previousType)
     }
 
     /// Entrées non supprimées du jour, de la plus récemment modifiée à la plus ancienne.

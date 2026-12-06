@@ -97,16 +97,13 @@ final class WorkDay {
     }
 
     // MARK: - Formatted Properties
+    // Formateur partagé : même arrondi et même unité que le reste de l'app.
     var formattedTotalHours: String {
-        UserSettings.shared.useDecimalHours
-            ? (totalHours).decimalText(2)
-            : formatTimeInterval(totalHours * 3600)
+        WorkTimeCalculations.formattedHoursRounded(totalHours)
     }
 
     var formattedOvertimeHours: String {
-        UserSettings.shared.useDecimalHours
-            ? (Double(overtimeSeconds) / 3600.0).decimalText(2)
-            : formatTimeInterval(Double(overtimeSeconds))
+        WorkTimeCalculations.formattedSecondsRounded(overtimeSeconds)
     }
 
     // MARK: - Rémunération
@@ -122,14 +119,6 @@ final class WorkDay {
     }
 
     // MARK: - Private Helpers
-    private func formatTimeInterval(_ seconds: Double) -> String {
-        let totalMinutes = Int(round(seconds / 60))
-        let hours = abs(totalMinutes / 60)
-        let minutes = abs(totalMinutes % 60)
-        let sign = seconds < 0 ? "-" : ""
-        return String(format: "%@%dh%02d", sign, hours, minutes)
-    }
-
     private func markModified() {
         modifiedAt = Date()
         needsSync = true
@@ -234,25 +223,93 @@ extension WorkDay {
         calendar: Calendar = .current,
         expectedDailyHours: ((Date) -> Double)? = nil
     ) throws -> Int {
-        let normalizedDates = Set(dates.map { calendar.startOfDay(for: $0) })
-        guard let firstDate = normalizedDates.min(),
-              let lastDate = normalizedDates.max(),
-              let endDate = calendar.date(byAdding: .day, value: 1, to: lastDate)
-        else { return 0 }
-
-        let descriptor = FetchDescriptor<WorkDay>(
-            predicate: #Predicate<WorkDay> { day in
-                day.date >= firstDate && day.date < endDate && !day.isDeleted
-            }
-        )
-        let entries = try context.fetch(descriptor).filter {
-            normalizedDates.contains(calendar.startOfDay(for: $0.date))
-        }
+        let entries = try entriesForReconciliation(in: context, on: dates, calendar: calendar)
         return reconcileDailyOvertime(
             for: entries,
             calendar: calendar,
             expectedDailyHours: expectedDailyHours
         )
+    }
+
+    /// Après un import iCloud : redistribue le solde des dates reçues sans le
+    /// recalculer avec les horaires de cet appareil. Ces horaires passent par le
+    /// stockage clé-valeur iCloud, sans ordre garanti avec CloudKit : ils peuvent
+    /// être en retard sur ceux de l'appareil d'origine, et un recalcul renverrait
+    /// alors des soldes faux dans iCloud.
+    /// - Un seul solde non nul ce jour-là : il est seulement reporté sur la porteuse.
+    /// - Plusieurs soldes non nuls (entrées créées sur deux appareils, chacune avec
+    ///   la cible du jour déduite) : seul cas recalculé, la cible ne doit compter qu'une fois.
+    /// - Aucun solde non nul : rien n'est modifié.
+    @discardableResult
+    static func reconcileImportedDailyOvertime(
+        in context: ModelContext,
+        for dates: [Date],
+        calendar: Calendar = .current,
+        expectedDailyHours: ((Date) -> Double)? = nil
+    ) throws -> Int {
+        let entries = try entriesForReconciliation(in: context, on: dates, calendar: calendar)
+        let grouped = Dictionary(grouping: entries.filter { !$0.isDeleted }) {
+            calendar.startOfDay(for: $0.date)
+        }
+        var conflicting: [WorkDay] = []
+        var changedCount = 0
+
+        for dayEntries in grouped.values {
+            let carrying = dayEntries.filter { $0.overtimeSeconds != 0 }
+            if carrying.count > 1 {
+                conflicting.append(contentsOf: dayEntries)
+                continue
+            }
+            guard let value = carrying.first?.overtimeSeconds,
+                  let carrier = dailyOvertimeCarrier(in: dayEntries)
+            else { continue }
+
+            for entry in dayEntries {
+                let newValue = entry.id == carrier.id ? value : 0
+                guard entry.overtimeSeconds != newValue else { continue }
+                entry.overtimeSeconds = newValue
+                entry.markModified()
+                changedCount += 1
+            }
+        }
+
+        if !conflicting.isEmpty {
+            changedCount += reconcileDailyOvertime(
+                for: conflicting,
+                calendar: calendar,
+                expectedDailyHours: expectedDailyHours
+            )
+        }
+        return changedCount
+    }
+
+    /// Entrées actives des dates données (débuts de journée), avec les seuls
+    /// champs utiles au solde du jour.
+    private static func entriesForReconciliation(
+        in context: ModelContext,
+        on dates: [Date],
+        calendar: Calendar
+    ) throws -> [WorkDay] {
+        let normalizedDates = Set(dates.map { calendar.startOfDay(for: $0) })
+        guard let firstDate = normalizedDates.min(),
+              let lastDate = normalizedDates.max(),
+              let endDate = calendar.date(byAdding: .day, value: 1, to: lastDate)
+        else { return [] }
+
+        var descriptor = FetchDescriptor<WorkDay>(
+            predicate: #Predicate<WorkDay> { day in
+                day.date >= firstDate && day.date < endDate && !day.isDeleted
+            }
+        )
+        // Seuls les champs utiles au solde du jour sont chargés d'emblée ; c'est
+        // ce qui garde léger le rapprochement d'une fenêtre de plusieurs semaines.
+        descriptor.propertiesToFetch = [
+            \.id, \.date, \.typeRawValue, \.totalHours, \.overtimeSeconds,
+            \.startTime, \.createdAt, \.isDeleted
+        ]
+        return try context.fetch(descriptor).filter {
+            normalizedDates.contains(calendar.startOfDay(for: $0.date))
+        }
     }
 
     /// Corrige les anciennes données créées avant la prise en charge de
@@ -307,17 +364,46 @@ extension WorkDay {
         return ghosts.count
     }
 
+    /// Résultat d'un recalcul des soldes, affiché par le Diagnostic.
+    struct OvertimeRecalculation: Equatable {
+        /// Journées relues (absences comprises).
+        let examinedCount: Int
+        /// Journées dont les heures ou le solde ont changé.
+        let updatedCount: Int
+        let overtimeBefore: Int
+        let overtimeAfter: Int
+    }
+
     /// Réapplique les horaires de travail courants à toutes les journées existantes.
     /// Recalcule `overtimeSeconds` (et `totalHours` pour les formations) à partir de
     /// `UserSettings.expectedDailyHours(for:)`. Retourne le nombre de journées modifiées.
     @discardableResult
     static func recalculateOvertime(in context: ModelContext) throws -> Int {
+        try recalculateOvertime(in: context, year: nil).updatedCount
+    }
+
+    /// Seule implémentation du recalcul (Réglages et Diagnostic).
+    /// - Parameter year: limite le recalcul à une année ; `nil` = tout l'historique.
+    static func recalculateOvertime(
+        in context: ModelContext,
+        year: Int?,
+        calendar: Calendar = .current
+    ) throws -> OvertimeRecalculation {
         // Mémorisé avant toute écriture : on ne peut annuler sans risque que si
         // rien d'autre n'était déjà en attente dans ce contexte.
         let hadPendingChanges = context.hasChanges
-        let descriptor = FetchDescriptor<WorkDay>(
-            predicate: #Predicate<WorkDay> { !$0.isDeleted }
-        )
+        let descriptor: FetchDescriptor<WorkDay>
+        if let year,
+           let start = calendar.date(from: DateComponents(year: year)),
+           let end = calendar.date(byAdding: .year, value: 1, to: start) {
+            descriptor = FetchDescriptor<WorkDay>(
+                predicate: #Predicate<WorkDay> { !$0.isDeleted && $0.date >= start && $0.date < end }
+            )
+        } else {
+            descriptor = FetchDescriptor<WorkDay>(
+                predicate: #Predicate<WorkDay> { !$0.isDeleted }
+            )
+        }
         let days = try context.fetch(descriptor)
         // Tableau aligné sur `days` : pas de dictionnaire par id, qui planterait
         // si deux entrées partageaient le même UUID.
@@ -338,20 +424,31 @@ extension WorkDay {
             }
         }
 
-        _ = reconcileDailyOvertime(for: days)
+        _ = reconcileDailyOvertime(for: days, calendar: calendar)
         for (index, day) in days.enumerated() where day.overtimeSeconds != previousOvertime[index] {
             changedIndices.insert(index)
         }
         let updatedCount = changedIndices.count
 
         if updatedCount > 0 {
-            try context.save()
+            do {
+                try context.save()
+            } catch {
+                // Rien ne doit partir avec la sauvegarde suivante.
+                context.rollback()
+                throw error
+            }
         } else if !hadPendingChanges && context.hasChanges {
             // Aucune journée n'a changé et rien n'était en attente avant le recalcul :
             // on annule par sécurité pour ne laisser aucune entrée marquée modifiée.
             context.rollback()
         }
-        return updatedCount
+        return OvertimeRecalculation(
+            examinedCount: days.count,
+            updatedCount: updatedCount,
+            overtimeBefore: previousOvertime.reduce(0, +),
+            overtimeAfter: days.reduce(0) { $0 + $1.overtimeSeconds }
+        )
     }
 }
 

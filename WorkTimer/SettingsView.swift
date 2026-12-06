@@ -72,6 +72,8 @@ struct SettingsView: View {
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 30)
+                // iPad : colonne de lecture centrée, la zone de défilement reste pleine largeur.
+                .dsReadableWidth()
             }
             .scrollIndicators(.hidden)
             .dsScreenBackground(.gray)
@@ -156,7 +158,7 @@ struct SettingsView: View {
             layout {
                 StatisticCard(
                     title: "settings.weeklyHours".localized,
-                    value: settings.weeklyHours.formatted(.number.precision(.fractionLength(0...1))) + "time.hours.short".localized,
+                    value: HoursFormatter.decimalText(hours: settings.weeklyHours, fractionLength: 0...1),
                     icon: "clock.fill", color: .blue
                 )
                 StatisticCard(
@@ -502,9 +504,8 @@ struct SettingsView: View {
             try modelContext.delete(model: WorkDay.self)
             try modelContext.save()
             settings.resetToDefaults()
-            // ✅ Les stats en cache ne survivent pas au reset
-            StatsCache.shared.invalidateAll()
-            SiriSummaryCacheService().refresh(using: modelContext)
+            // ✅ Les stats en cache ne survivent pas au reset ; widget, montre et écrans suivent
+            WorkDayRepository(modelContext: modelContext).publishChanges()
         } catch {
             modelContext.rollback()
             ErrorManager.shared.handleDataError("error.deletion".localized(error.localizedDescription))

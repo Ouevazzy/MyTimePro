@@ -2,6 +2,8 @@ import Foundation
 import SwiftData
 
 struct SiriSummarySnapshot: Equatable {
+    /// Solde cumulé d'heures sup (solde de départ + toutes les entrées jusqu'à
+    /// aujourd'hui inclus) : il ne repart pas à zéro au 1er janvier.
     let overtimeSeconds: Int
     let vacationBalance: Double
     let weeklyHours: Double
@@ -61,17 +63,18 @@ struct SiriSummaryCacheService {
 
     func snapshot(using modelContext: ModelContext) throws -> SiriSummarySnapshot {
         let currentYear = calendar.component(.year, from: now)
-        let yearInterval = try dateInterval(for: DateComponents(year: currentYear), adding: .year)
         let weekComponents = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)
         let weekInterval = try dateInterval(for: weekComponents, adding: .day, value: 7)
-        let fetchStart = min(yearInterval.start, weekInterval.start)
-        let fetchEnd = max(yearInterval.end, weekInterval.end)
-        let workDays = try fetchWorkDays(from: fetchStart, to: fetchEnd, using: modelContext)
+        let workDays = try fetchWorkDays(from: weekInterval.start, to: weekInterval.end, using: modelContext)
 
-        let yearStats = WorkTimeCalculations.activePeriodStats(
-            from: workDays,
-            startDate: yearInterval.start,
-            endDate: yearInterval.end
+        // Solde cumulé jusqu'à aujourd'hui inclus (entrées futures ignorées), comme
+        // la carte principale de l'accueil. Repris par Siri, le widget et la montre.
+        let overtimeBalance = try OvertimeBalance.balanceSeconds(
+            through: now,
+            initialSeconds: settings.initialOvertimeSeconds,
+            balanceDate: settings.initialOvertimeDate,
+            in: modelContext,
+            calendar: calendar
         )
         let weekStats = WorkTimeCalculations.activePeriodStats(
             from: workDays,
@@ -81,7 +84,7 @@ struct SiriSummaryCacheService {
         let vacationBalance = try currentVacationBalance(currentYear: currentYear, using: modelContext)
 
         return SiriSummarySnapshot(
-            overtimeSeconds: yearStats.overtimeSeconds,
+            overtimeSeconds: overtimeBalance,
             vacationBalance: vacationBalance,
             weeklyHours: weekStats.totalHours
         )

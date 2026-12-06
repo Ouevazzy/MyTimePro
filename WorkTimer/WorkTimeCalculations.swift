@@ -63,66 +63,87 @@ class WorkTimeCalculations {
         return 0
     }
     
-    /// Formate un intervalle de temps en secondes au format hh:mm
+    /// Formate un intervalle de temps en secondes au format heures-minutes (« 7h30 »).
     static func formattedTimeInterval(_ interval: TimeInterval) -> String {
-        hoursMinutesText(totalMinutes: Int(round(interval / 60)))
+        hoursMinutesText(totalMinutes: HoursFormatter.roundedMinutes(seconds: interval))
     }
 
     /// Texte « 7h05 » pour un nombre entier de minutes. Le signe « - » n'apparaît
     /// que si la valeur arrondie est négative (jamais « -0h00 »).
+    /// Délègue au formateur partagé (HoursFormatter), motif traduit selon la langue.
     static func hoursMinutesText(totalMinutes: Int) -> String {
-        let sign = totalMinutes < 0 ? "-" : ""
-        let magnitude = abs(totalMinutes)
-        return String(format: "%@%dh%02d", sign, magnitude / 60, magnitude % 60)
+        HoursFormatter.hoursMinutesText(totalMinutes: totalMinutes)
     }
 
-    /// Texte « 7h05 » pour une durée en heures. On arrondit à la minute avant de
-    /// découper : `Int(hours * 60)` perdait une minute sur des durées exactes
-    /// (123 min → « 2h02 ») à cause de l'imprécision des nombres à virgule.
+    /// Texte « 7h05 » pour une durée en heures, arrondie à la minute avant découpage.
     static func hoursMinutesText(hours: Double) -> String {
-        hoursMinutesText(totalMinutes: Int((hours * 60).rounded()))
+        hoursMinutesText(totalMinutes: HoursFormatter.roundedMinutes(hours: hours))
     }
 
     // MARK: - Display Formatters
-    // Helpers partagés entre HomeTabView, StatsView et WorkDaysListView pour
-    // afficher des heures/secondes en respectant le toggle decimal/HH:mm.
+    // Helpers partagés par l'app pour afficher des heures/secondes en respectant
+    // le réglage décimal/heures-minutes. Tous délèguent à HoursFormatter.
+
+    /// Formateur configuré avec le réglage d'affichage courant.
+    static func hoursFormatter(fractionDigits: Int = 2) -> HoursFormatter {
+        HoursFormatter(useDecimalHours: UserSettings.shared.useDecimalHours, fractionDigits: fractionDigits)
+    }
 
     /// Format heures (Double) — arrondi à la minute la plus proche.
     /// Utilisé par HomeTabView et StatsView.
     static func formattedHoursRounded(_ hours: Double) -> String {
-        if UserSettings.shared.useDecimalHours {
-            return (hours).decimalText(2) + " h"
-        }
-        return formattedTimeInterval(hours * 3600)
+        hoursFormatter().string(hours: hours)
     }
 
     /// Format secondes (Int) — arrondi à la minute la plus proche.
     /// Utilisé par HomeTabView et StatsView.
     static func formattedSecondsRounded(_ seconds: Int) -> String {
-        if UserSettings.shared.useDecimalHours {
-            return (Double(seconds) / 3600.0).decimalText(2) + " h"
-        }
-        return formattedTimeInterval(Double(seconds))
+        hoursFormatter().string(seconds: seconds)
+    }
+
+    /// Solde signé (« +1h30 », « -0h45 », « 0h00 ») selon le réglage d'affichage.
+    static func formattedSignedSecondsRounded(_ seconds: Int) -> String {
+        hoursFormatter().string(seconds: seconds, signed: true)
     }
 
     /// Format heures (Double) — arrondi à la minute avant découpage (nom conservé
     /// pour les appelants : la troncature perdait une minute sur des durées exactes).
     /// Utilisé par WorkDaysListView.MonthlyStatsHeader et le calendrier.
     static func formattedHoursTruncated(_ hours: Double) -> String {
-        if UserSettings.shared.useDecimalHours {
-            return (hours).decimalText(2) + " h"
-        }
-        return hoursMinutesText(hours: hours)
+        formattedHoursRounded(hours)
     }
 
     /// Format secondes (Int) — arrondi à la minute, comme les heures affichées à côté,
     /// pour que la durée et le solde d'une même ligne restent cohérents.
     /// Utilisé par WorkDaysListView.MonthlyStatsHeader.
     static func formattedSecondsTruncated(_ seconds: Int) -> String {
-        if UserSettings.shared.useDecimalHours {
-            return (Double(seconds) / 3600.0).decimalText(2) + " h"
-        }
-        return hoursMinutesText(totalMinutes: Int((Double(seconds) / 60).rounded()))
+        formattedSecondsRounded(seconds)
+    }
+
+    /// Jours de congé convertis en heures selon l'horaire journalier standard
+    /// (une décimale en mode décimal). Remplace les copies de l'accueil, des
+    /// statistiques et des congés.
+    static func formattedDaysAsHours(_ days: Double) -> String {
+        hoursFormatter(fractionDigits: 1).string(hours: days * UserSettings.shared.standardDailyHours)
+    }
+
+    /// Libellé VoiceOver long (« 8 heures et 30 minutes ») pour des heures.
+    static func spokenHours(_ hours: Double) -> String {
+        HoursFormatter.spokenText(hours: hours)
+    }
+
+    /// Libellé VoiceOver long pour des secondes.
+    static func spokenSeconds(_ seconds: Int) -> String {
+        HoursFormatter.spokenText(seconds: Double(seconds))
+    }
+
+    /// Libellé long signé (« +12 heures et 30 minutes ») pour VoiceOver et Siri :
+    /// « 12:30 h » serait lu comme une heure de la journée. Sans signe si la valeur
+    /// s'arrondit à zéro minute.
+    static func spokenSignedSeconds(_ seconds: Int) -> String {
+        let minutes = HoursFormatter.roundedMinutes(seconds: Double(seconds))
+        let sign = minutes > 0 ? "+" : (minutes < 0 ? "-" : "")
+        return sign + HoursFormatter.spokenText(totalMinutes: abs(minutes))
     }
 
     /// Somme les statistiques visibles du tableau de bord en ignorant les entrées supprimées.

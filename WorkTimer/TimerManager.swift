@@ -173,11 +173,8 @@ final class TimerManager {
 
         do {
             context.insert(workDay)
-            _ = try WorkDay.reconcileDailyOvertime(in: context, for: [dayDate], calendar: calendar)
-            try context.save()
-
-            StatsCache.shared.onWorkDayChanged(workDay, previousDate: dayDate, previousType: .work)
-            SiriSummaryCacheService(calendar: calendar).refresh(using: context)
+            try WorkDayRepository(modelContext: context, calendar: calendar)
+                .save(touching: [dayDate])
             Haptic.notification(.success)
 
             reset()

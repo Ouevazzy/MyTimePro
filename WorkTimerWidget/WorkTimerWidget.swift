@@ -11,6 +11,8 @@ struct WorkTimerEntry: TimelineEntry {
     let weeklyHours: Double
     let overtimeSeconds: Int
     let vacationBalance: Double
+    /// Réglage « heures décimales » de l'app, transmis par l'App Group.
+    var useDecimalHours = false
     var needsRefresh = false
     let isPlaceholder: Bool
 
@@ -34,6 +36,7 @@ struct WorkTimerEntry: TimelineEntry {
             weeklyHours: defaults.double(forKey: "widget.weeklyHours"),
             overtimeSeconds: defaults.integer(forKey: "widget.overtimeSeconds"),
             vacationBalance: defaults.double(forKey: "widget.vacationBalance"),
+            useDecimalHours: defaults.bool(forKey: "widget.useDecimalHours"),
             isPlaceholder: false
         )
     }
@@ -59,23 +62,15 @@ struct WorkTimerProvider: TimelineProvider {
 
 // MARK: - Formatage
 
-private func formatHours(_ hours: Double) -> String {
-    // Arrondi à la minute avant de découper : sans lui, 7,333… h (440 min)
-    // s'affichait « 7h19 » à cause de l'imprécision des nombres à virgule.
-    let totalMinutes = Int((hours * 60).rounded())
-    let sign = totalMinutes < 0 ? "-" : ""
-    let absMinutes = Swift.abs(totalMinutes)
-    let h = absMinutes / 60
-    let m = absMinutes % 60
-    return m == 0 ? "\(sign)\(h)h" : String(format: "%@%dh%02d", sign, h, m)
-}
+// Formateur partagé avec l'app et la montre (HoursFormatter.swift), selon le réglage décimal.
+extension WorkTimerEntry {
+    var hoursFormatter: HoursFormatter { HoursFormatter(useDecimalHours: useDecimalHours) }
 
-private func formatOvertime(_ seconds: Int) -> String {
-    let sign = seconds < 0 ? "-" : "+"
-    let abs = Swift.abs(seconds)
-    let h = abs / 3600
-    let m = (abs % 3600) / 60
-    return m == 0 ? "\(sign)\(h)h" : String(format: "%@%dh%02d", sign, h, m)
+    /// Heures de la semaine (« 32h30 » ou « 32.50 h »).
+    var formattedWeeklyHours: String { hoursFormatter.string(hours: weeklyHours) }
+
+    /// Solde signé (« +1h30 », « -0h45 »).
+    var formattedOvertime: String { hoursFormatter.string(seconds: overtimeSeconds, signed: true) }
 }
 
 // MARK: - Vues
@@ -112,7 +107,7 @@ struct WorkTimerWidgetEntryView: View {
         VStack(spacing: 0) {
             Image(systemName: "briefcase.fill")
                 .font(.caption2)
-            Text(formatHours(entry.weeklyHours))
+            Text(entry.formattedWeeklyHours)
                 .font(.headline)
                 .minimumScaleFactor(0.6)
         }
@@ -124,12 +119,12 @@ struct WorkTimerWidgetEntryView: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: "briefcase.fill")
-                Text(formatHours(entry.weeklyHours))
+                Text(entry.formattedWeeklyHours)
                     .fontWeight(.semibold)
             }
             .font(.headline)
 
-            Text(formatOvertime(entry.overtimeSeconds))
+            Text(entry.formattedOvertime)
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -150,7 +145,7 @@ struct WorkTimerWidgetEntryView: View {
 
             Spacer()
 
-            Text(formatHours(entry.weeklyHours))
+            Text(entry.formattedWeeklyHours)
                 .font(.system(size: 34, weight: .bold, design: .rounded))
                 .minimumScaleFactor(0.6)
 
@@ -158,10 +153,17 @@ struct WorkTimerWidgetEntryView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Text(formatOvertime(entry.overtimeSeconds))
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundStyle(entry.overtimeSeconds >= 0 ? Color("PositiveBalance") : Color("NegativeBalance"))
+            // Solde cumulé d'heures sup, avec son propre libellé (distinct de « Cette semaine »).
+            VStack(alignment: .leading, spacing: 0) {
+                Text("widget.balance")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                Text(entry.formattedOvertime)
+                    .font(.caption)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(entry.overtimeSeconds >= 0 ? Color("PositiveBalance") : Color("NegativeBalance"))
+            }
         }
         .containerBackground(.fill.tertiary, for: .widget)
     }
@@ -172,14 +174,14 @@ struct WorkTimerWidgetEntryView: View {
             statColumn(
                 icon: "briefcase.fill",
                 color: .blue,
-                value: formatHours(entry.weeklyHours),
+                value: entry.formattedWeeklyHours,
                 label: String(localized: "widget.thisWeek")
             )
             statColumn(
                 icon: entry.overtimeSeconds >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill",
                 color: entry.overtimeSeconds >= 0 ? Color("PositiveBalance") : Color("NegativeBalance"),
-                value: formatOvertime(entry.overtimeSeconds),
-                label: String(localized: "widget.overtime")
+                value: entry.formattedOvertime,
+                label: String(localized: "widget.balance")
             )
             statColumn(
                 icon: "sun.max.fill",

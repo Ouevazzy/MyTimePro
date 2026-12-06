@@ -242,7 +242,8 @@ struct CalendarView: View {
                 // Chercher un WorkDay pour la date sélectionnée
                 selectedWorkDay = findWorkDay(for: normalizedDate)
             }
-            .onReceive(NotificationCenter.default.publisher(for: .swissHolidaysAdded)) { _ in
+            // Saisie, suppression, jours fériés ou import iCloud : relecture (lecture seule).
+            .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
                 calendarDataRevision += 1
             }
             .onChange(of: focusedDate) { _, _ in
@@ -964,23 +965,19 @@ struct CalendarView: View {
     
     /// Supprime un WorkDay
     private func deleteWorkDay(_ workDay: WorkDay) {
-        let affectedDate = workDay.date
-        StatsCache.shared.onWorkDayDeleted(workDay)
-        modelContext.delete(workDay)
+        let workDayID = workDay.id
+        let key = calendar.startOfDay(for: workDay.date)
 
         do {
-            _ = try WorkDay.reconcileDailyOvertime(in: modelContext, for: [affectedDate], calendar: calendar)
-            try modelContext.save()
-            SiriSummaryCacheService(calendar: calendar).refresh(using: modelContext)
-            let key = calendar.startOfDay(for: workDay.date)
-            if workDaysByDate[key]?.contains(where: { $0.id == workDay.id }) == true {
+            try WorkDayRepository(modelContext: modelContext, calendar: calendar).delete(workDay)
+            if workDaysByDate[key]?.contains(where: { $0.id == workDayID }) == true {
                 var next = workDaysByDate
-                next[key]?.removeAll { $0.id == workDay.id }
+                next[key]?.removeAll { $0.id == workDayID }
                 if next[key]?.isEmpty == true {
                     next.removeValue(forKey: key)
                 }
                 workDaysByDate = next
-                if selectedWorkDay?.id == workDay.id {
+                if selectedWorkDay?.id == workDayID {
                     selectedWorkDay = next[key]?.first
                 }
                 workDaysVersion += 1

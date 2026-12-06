@@ -1,6 +1,7 @@
 import UIKit
 import CloudKit
 import BackgroundTasks
+import SwiftData
 import os.log
 
 /// Garantit que BGTaskScheduler ne reçoit qu'une seule complétion, même si
@@ -51,7 +52,19 @@ class ModernAppDelegate: NSObject, UIApplicationDelegate {
         registerBackgroundTasks()
         setupPushNotifications()
         checkFirstInstall()
+        startWatchConnectivity()
         return true
+    }
+
+    // MARK: - Apple Watch
+
+    /// Active WatchConnectivity dès le lancement, y compris en arrière-plan :
+    /// un message de la montre réveille l'app sans créer de scène.
+    /// Le container est créé avant, dans WorkTimerApp.init.
+    @MainActor
+    private func startWatchConnectivity() {
+        guard let context = AppModelContainer.shared?.mainContext else { return }
+        PhoneWatchConnectivity.shared.start(context: context)
     }
 
     // MARK: - Background Tasks
