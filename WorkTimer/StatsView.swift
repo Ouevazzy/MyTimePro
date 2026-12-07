@@ -46,6 +46,7 @@ struct StatsView: View {
             yearSelector
                 .padding(.horizontal)
                 .padding(.vertical, DS.Spacing.sm)
+                .dsReadableWidth()
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: DS.Spacing.lg) {
@@ -104,6 +105,8 @@ struct StatsView: View {
                 .padding(.horizontal)
                 .padding(.top, DS.Spacing.sm)
                 .padding(.bottom, DS.Spacing.xl)
+                // iPad : colonne de lecture centrée, la zone de défilement reste pleine largeur.
+                .dsReadableWidth()
             }
             .refreshable {
                 StatsCache.shared.invalidateYear(selectedYear)
@@ -117,6 +120,10 @@ struct StatsView: View {
         .sensoryFeedback(.selection, trigger: selectedYear)
         .task(id: StatsLoadIdentity(year: selectedYear, revision: statsRevision)) {
             loadStats(for: selectedYear)
+        }
+        // Journées enregistrées ici ou reçues d'iCloud : relecture (lecture seule).
+        .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
+            statsRevision += 1
         }
         .sheet(isPresented: $showCharts) {
             NavigationStack {
@@ -233,17 +240,9 @@ struct StatsView: View {
         return "\(days) \(unit)"
     }
 
+    /// Jours convertis en heures (formateur partagé).
     private func formatDaysAsHours(_ days: Double) -> String {
-        let hours = days * settings.standardDailyHours
-        if settings.useDecimalHours {
-            return hours.decimalText(1) + "time.hours.short".localized
-        } else {
-            let totalMinutes = Int(round(hours * 60))
-            let h = abs(totalMinutes / 60)
-            let m = abs(totalMinutes % 60)
-            let sign = hours < 0 ? "-" : ""
-            return String(format: "%@%d%@%02d", sign, h, "time.hours.short".localized, m)
-        }
+        WorkTimeCalculations.formattedDaysAsHours(days)
     }
 
     // MARK: - Calculations

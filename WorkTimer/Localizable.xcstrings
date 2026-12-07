@@ -43,9 +43,6 @@
     "%lld %@" : {
       "shouldTranslate" : false
     },
-    "%lldh%@" : {
-      "shouldTranslate" : false
-    },
     "•" : {
       "shouldTranslate" : false
     },
@@ -53,12 +50,6 @@
       "shouldTranslate" : false
     },
     "+%lld" : {
-      "shouldTranslate" : false
-    },
-    "1h" : {
-      "shouldTranslate" : false
-    },
-    "80h" : {
       "shouldTranslate" : false
     },
     "accessibility.calendar.hint" : {
@@ -1859,6 +1850,66 @@
         }
       }
     },
+    "charts.accessibility.balanced" : {
+      "comment" : "VoiceOver, solde arrondi à zéro.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo ausgeglichen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo ausgeglichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance even"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde à l'équilibre"
+          }
+        }
+      }
+    },
+    "charts.accessibility.balanceSeries" : {
+      "comment" : "Nom de la série « solde » dans les descriptions audio des graphiques (AXChartDescriptor).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde"
+          }
+        }
+      }
+    },
     "charts.accessibility.daily" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1884,6 +1935,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Graphique des 30 derniers jours, %d jours affichés"
+          }
+        }
+      }
+    },
+    "charts.accessibility.deficit" : {
+      "comment" : "VoiceOver, solde négatif. %@ = durée longue sans signe.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defizit von %@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defizit von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deficit of %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déficit de %@"
           }
         }
       }
@@ -1942,6 +2023,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Graphique des heures par mois pour l'année %@"
+          }
+        }
+      }
+    },
+    "charts.accessibility.monthValue" : {
+      "comment" : "VoiceOver, valeur d'un mois du graphique mensuel. %1$@ = durée longue (« 160 heures »), %2$@ = phrase de solde (charts.accessibility.surplus/deficit/balanced).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitszeit: %1$@. %2$@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arbeitszeit: %1$@. %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time worked: %1$@. %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temps travaillé : %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "charts.accessibility.periodBalance" : {
+      "comment" : "Résumé audio d'un graphique de solde. %@ = phrase de solde (« Surplus de 12 heures »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ über den gesamten Zeitraum"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ über den gesamten Zeitraum"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ over the whole period"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sur l'ensemble de la période"
+          }
+        }
+      }
+    },
+    "charts.accessibility.surplus" : {
+      "comment" : "VoiceOver, solde positif. %@ = durée longue (« 4 heures et 30 minutes »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überschuss von %@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überschuss von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Surplus of %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Surplus de %@"
           }
         }
       }
@@ -7584,6 +7755,36 @@
         }
       }
     },
+    "entryCheck.overlap" : {
+      "comment" : "Contrôle de saisie : deux plages de travail du même jour se recouvrent",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überlappende Zeitspannen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überlappende Zeitspannen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overlapping time ranges"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plages horaires qui se chevauchent"
+          }
+        }
+      }
+    },
     "entryCheck.restoreIgnored" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9339,6 +9540,65 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivi du temps"
+          }
+        }
+      }
+    },
+    "home.hero.yearChange" : {
+      "comment" : "Accueil, sous le solde cumulé : année, variation du solde sur l'année seule (signée, ex. +12h30), heures travaillées de l'année",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@ · %3$@ gearbeitet"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@ · %3$@ gearbeitet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@: %2$@ · %3$@ worked"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ : %2$@ · %3$@ travaillées"
+          }
+        }
+      }
+    },
+    "home.hero.yearWorked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr %@ · %@ gearbeitet"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr %@ · %@ gearbeitet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · %@ worked"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Année %@ · %@ travaillées"
           }
         }
       }
@@ -13905,267 +14165,6 @@
         }
       }
     },
-    "settings.calculated" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(automatisch berechnet)"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(automatisch berechnet)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(automatically calculated)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "(calculé automatiquement)"
-          }
-        }
-      }
-    },
-    "settings.charts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagramme"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagramme"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Charts"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Graphiques"
-          }
-        }
-      }
-    },
-    "settings.charts.subtitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Visualisieren Sie Ihre Stunden"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Visualisieren Sie Ihre Stunden"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Visualize Your Hours"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Visualiser vos heures"
-          }
-        }
-      }
-    },
-    "settings.contract.effective" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Änderungen gültig ab"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Änderungen gültig ab"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Changes effective from"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Modifications applicables dès le"
-          }
-        }
-      }
-    },
-    "settings.dailyHours" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stunden pro Tag"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stunden pro Tag"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hours per Day"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Heures par jour"
-          }
-        }
-      }
-    },
-    "settings.decimalFormat" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dezimalformat"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dezimalformat"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decimal Format"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Format décimal"
-          }
-        }
-      }
-    },
-    "settings.diagnostics" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berechnungsdiagnose"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Berechnungsdiagnose"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calculation Diagnostics"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diagnostic des calculs"
-          }
-        }
-      }
-    },
-    "settings.display" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anzeige"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anzeige"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Display"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affichage"
-          }
-        }
-      }
-    },
-    "settings.display.adjustment.precise" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feineinstellung"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feineinstellung"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fine Adjustment"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustement précis"
-          }
-        }
-      }
-    },
     "settings.appIcon.amber" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14568,6 +14567,267 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Icône de l’app"
+          }
+        }
+      }
+    },
+    "settings.calculated" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(automatisch berechnet)"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(automatisch berechnet)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(automatically calculated)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "(calculé automatiquement)"
+          }
+        }
+      }
+    },
+    "settings.charts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagramme"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagramme"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graphiques"
+          }
+        }
+      }
+    },
+    "settings.charts.subtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visualisieren Sie Ihre Stunden"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visualisieren Sie Ihre Stunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visualize Your Hours"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visualiser vos heures"
+          }
+        }
+      }
+    },
+    "settings.contract.effective" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen gültig ab"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Änderungen gültig ab"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes effective from"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifications applicables dès le"
+          }
+        }
+      }
+    },
+    "settings.dailyHours" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stunden pro Tag"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stunden pro Tag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hours per Day"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heures par jour"
+          }
+        }
+      }
+    },
+    "settings.decimalFormat" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dezimalformat"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dezimalformat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decimal Format"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format décimal"
+          }
+        }
+      }
+    },
+    "settings.diagnostics" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berechnungsdiagnose"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Berechnungsdiagnose"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calculation Diagnostics"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostic des calculs"
+          }
+        }
+      }
+    },
+    "settings.display" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeige"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anzeige"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affichage"
+          }
+        }
+      }
+    },
+    "settings.display.adjustment.precise" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feineinstellung"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feineinstellung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fine Adjustment"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustement précis"
           }
         }
       }
@@ -15264,6 +15524,156 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rappels de pointage"
+          }
+        }
+      }
+    },
+    "settings.overtime.balanceDate" : {
+      "comment" : "Réglages, solde d'heures sup de départ : libellé du sélecteur de date du solde",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo per"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo per"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance as of"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde au"
+          }
+        }
+      }
+    },
+    "settings.overtime.balanceDateHelp" : {
+      "comment" : "Réglages : explication sous la date du solde d'heures sup de départ (évite de compter deux fois les journées déjà comprises dans le solde)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie an, an welchem Tag Ihr Arbeitgeber diesen Saldo festgestellt hat: Nur die folgenden Tage werden hinzugerechnet. Ohne Datum wird der Saldo zu allen erfassten Tagen addiert; geben Sie dann den Saldo am Vortag Ihres ersten Tages in WorkTimer ein."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie an, an welchem Tag Ihr Arbeitgeber diesen Saldo festgestellt hat: Nur die folgenden Tage werden hinzugerechnet. Ohne Datum wird der Saldo zu allen erfassten Tagen addiert; geben Sie dann den Saldo am Vortag Ihres ersten Tages in WorkTimer ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the date of the balance given by your employer: only the following days are added to it. Without a date, the balance is added to all the days you have entered, so enter the balance as of the day before your first day in WorkTimer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indiquez la date du solde communiqué par votre employeur : seules les journées suivantes s'y ajoutent. Sans date, le solde s'ajoute à toutes vos journées saisies ; saisissez alors le solde à la veille de votre première journée dans WorkTimer."
+          }
+        }
+      }
+    },
+    "settings.overtime.balanceDateToggle" : {
+      "comment" : "Réglages, solde d'heures sup de départ : interrupteur pour dater le solde",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo per Stichtag"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo per Stichtag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance as of a specific date"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde à une date précise"
+          }
+        }
+      }
+    },
+    "settings.overtime.initialBalance" : {
+      "comment" : "Réglages, section du solde de départ : titre du champ (heures, peut être négatif)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfangssaldo Überstunden"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfangssaldo Überstunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting overtime balance"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde d'heures sup de départ"
+          }
+        }
+      }
+    },
+    "settings.overtime.initialBalanceHelp" : {
+      "comment" : "Réglages : explication sous le solde d'heures sup de départ",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo aus Ihrer bisherigen Erfassung oder von Ihrem Arbeitgeber. Geben Sie einen negativen Wert ein, wenn Sie Stunden nachholen müssen."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo aus Ihrer bisherigen Erfassung oder von Ihrem Arbeitgeber. Geben Sie einen negativen Wert ein, wenn Sie Stunden nachholen müssen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance carried over from your previous tracking or from your employer. Enter a negative value if you have hours to make up."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde reporté de votre ancien suivi ou de votre employeur. Saisissez une valeur négative si vous avez des heures à rattraper."
           }
         }
       }
@@ -19825,6 +20235,64 @@
         }
       }
     },
+    "stats.chart.allCharts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Diagramme"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Diagramme"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Charts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les graphiques"
+          }
+        }
+      }
+    },
+    "stats.chart.overtimeTitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo pro Monat"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo pro Monat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance by Month"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde par mois"
+          }
+        }
+      }
+    },
     "stats.currentMonth" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -23546,6 +24014,36 @@
         }
       }
     },
+    "time.hoursMinutes" : {
+      "comment" : "Durée en heures et minutes (ex. 7h30). %1$lld = heures, %2$lld = minutes sur 2 chiffres. Utilisé par HoursFormatter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld h %2$02lld min"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld h %2$02lld min"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lldh %2$02lldm"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lldh%2$02lld"
+          }
+        }
+      }
+    },
     "time.minutes.short" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25518,6 +26016,35 @@
         }
       }
     },
+    "vacation.notConfigured" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie Ihre jährlichen Urlaubstage ein, um Ihren Saldo zu verfolgen."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geben Sie Ihre jährlichen Ferientage ein, um Ihren Saldo zu verfolgen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter your annual leave days to track your balance."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indiquez vos jours de congé annuels pour suivre votre solde."
+          }
+        }
+      }
+    },
     "vacation.remaining" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25543,6 +26070,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Solde restant"
+          }
+        }
+      }
+    },
+    "vacation.setUp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Urlaub einstellen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferien einstellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set Up Leave"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Régler mes congés"
           }
         }
       }
@@ -25750,6 +26306,66 @@
         }
       }
     },
+    "workDay.delete" : {
+      "comment" : "Bouton rouge en bas du formulaire, en modification",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Eintrag löschen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Eintrag löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete This Entry"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cette entrée"
+          }
+        }
+      }
+    },
+    "workDay.delete.title" : {
+      "comment" : "Titre de la confirmation de suppression dans le formulaire",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Eintrag löschen?"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Eintrag löschen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete This Entry?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer cette entrée ?"
+          }
+        }
+      }
+    },
     "workDay.details" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25837,6 +26453,96 @@
         }
       }
     },
+    "workDay.multiDay" : {
+      "comment" : "Interrupteur pour saisir une absence sur une période",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehrere Tage"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehrere Tage"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Several Days"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plusieurs jours"
+          }
+        }
+      }
+    },
+    "workDay.multiDay.count" : {
+      "comment" : "Pied de section : nombre d'entrées qui seront créées pour la période (%lld = nombre de jours)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzugefügte Tage: %lld. Arbeitsfreie Tage, Feiertage und bereits erfasste Tage werden übersprungen."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzugefügte Tage: %lld. Arbeitsfreie Tage, Feiertage und bereits erfasste Tage werden übersprungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Days added: %lld. Days off, public holidays, and days already entered are skipped."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jours ajoutés : %lld. Les jours non travaillés, les jours fériés et les jours déjà saisis sont sautés."
+          }
+        }
+      }
+    },
+    "workDay.multiDay.until" : {
+      "comment" : "Date de fin d'une absence sur plusieurs jours",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu'au"
+          }
+        }
+      }
+    },
     "workDay.new" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -25891,6 +26597,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NOTE"
+          }
+        }
+      }
+    },
+    "workDay.overlapWarning" : {
+      "comment" : "Avertissement orange non bloquant sous les heures du formulaire",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Zeiten überschneiden sich mit einem anderen Eintrag an diesem Tag."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Zeiten überschneiden sich mit einem anderen Eintrag an diesem Tag."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "These times overlap another entry on this day."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces heures chevauchent une autre plage de ce jour."
           }
         }
       }
@@ -26359,6 +27095,65 @@
         }
       }
     },
+    "workDays.search.allHistory" : {
+      "comment" : "En-tête court au-dessus des résultats de recherche de la liste Journées : la recherche couvre toutes les entrées, pas seulement le mois affiché.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse aus dem gesamten Verlauf"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnisse aus dem gesamten Verlauf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Results from your entire history"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultats dans tout l'historique"
+          }
+        }
+      }
+    },
+    "workDays.week.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woche %lld"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Woche %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Week %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semaine %lld"
+          }
+        }
+      }
+    },
     "workDayType.compensatory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -26564,180 +27359,6 @@
     },
     "WorkTimer Pro" : {
       "shouldTranslate" : false
-    },
-    "vacation.notConfigured" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geben Sie Ihre jährlichen Urlaubstage ein, um Ihren Saldo zu verfolgen."
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geben Sie Ihre jährlichen Ferientage ein, um Ihren Saldo zu verfolgen."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter your annual leave days to track your balance."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Indiquez vos jours de congé annuels pour suivre votre solde."
-          }
-        }
-      }
-    },
-    "vacation.setUp" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Urlaub einstellen"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferien einstellen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set Up Leave"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Régler mes congés"
-          }
-        }
-      }
-    },
-    "workDays.week.title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Woche %lld"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Woche %lld"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Week %lld"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Semaine %lld"
-          }
-        }
-      }
-    },
-    "home.hero.yearWorked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jahr %@ · %@ gearbeitet"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jahr %@ · %@ gearbeitet"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ · %@ worked"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Année %@ · %@ travaillées"
-          }
-        }
-      }
-    },
-    "stats.chart.overtimeTitle" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldo pro Monat"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saldo pro Monat"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Balance by Month"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solde par mois"
-          }
-        }
-      }
-    },
-    "stats.chart.allCharts" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Diagramme"
-          }
-        },
-        "de-CH" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Diagramme"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All Charts"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tous les graphiques"
-          }
-        }
-      }
     }
   },
   "version" : "1.0"

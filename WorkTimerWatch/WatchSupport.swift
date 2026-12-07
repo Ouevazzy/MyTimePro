@@ -56,20 +56,14 @@ enum WatchFormat {
     }
 
     /// Solde d'heures signé (+1h30 / -0h45), à partir de secondes.
+    /// Formateur partagé avec l'iPhone et le widget (HoursFormatter.swift).
     static func signedHours(seconds: Int, decimal: Bool) -> String {
-        let sign = seconds < 0 ? "-" : "+"
-        if decimal {
-            return sign + (abs(Double(seconds)) / 3600.0).formatted(.number.precision(.fractionLength(2)).grouping(.never)) + "h"
-        }
-        let totalMinutes = abs(seconds) / 60
-        return String(format: "%@%dh%02d", sign, totalMinutes / 60, totalMinutes % 60)
+        HoursFormatter(useDecimalHours: decimal).string(seconds: seconds, signed: true)
     }
 
     /// Heures positives (ex. heures de la semaine).
     static func hours(_ hours: Double, decimal: Bool) -> String {
-        if decimal { return hours.formatted(.number.precision(.fractionLength(2)).grouping(.never)) + "h" }
-        let totalMinutes = Int((hours * 60).rounded())
-        return String(format: "%dh%02d", totalMinutes / 60, totalMinutes % 60)
+        HoursFormatter(useDecimalHours: decimal).string(hours: hours)
     }
 
     static func days(_ value: Double) -> String {

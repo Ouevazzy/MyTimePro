@@ -31,18 +31,33 @@ struct CalendarPill: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    /// Heures : texte coloré selon le solde (couleurs d'assets contrastées).
+    /// Heures : texte coloré selon le solde (couleurs d'assets contrastées), y compris
+    /// avec « Réduire la transparence », où il passe sur un fond opaque clair.
     /// Absences : la couleur du type reste sur le fond, le libellé est neutre,
     /// car teal et mint sont trop clairs pour du texte. Sur fond plein (Réduire la
     /// transparence), le noir reste lisible sur toutes les couleurs système.
     private var textColor: Color {
         if neutralBackground {
-            return reduceTransparency ? Color.white : color
+            return color
         }
         return reduceTransparency ? Color.black : Color.primary
     }
 
+    /// Fond de la capsule. Avec « Réduire la transparence » :
+    /// - heures : fond système opaque (blanc en clair, noir en sombre), sur lequel le vert
+    ///   et le rouge du solde dépassent 4,5:1 ; un texte blanc sur gris plein n'atteignait
+    ///   qu'environ 3,3:1 et perdait le code couleur du solde ;
+    /// - absences : couleur du type pleine, avec le libellé noir.
+    private var backgroundColor: Color {
+        if reduceTransparency {
+            return neutralBackground ? Color(.systemBackground) : color
+        }
+        return (neutralBackground ? Color.secondary : color)
+            .opacity(neutralBackground ? (colorScheme == .dark ? 0.22 : 0.12) : (colorScheme == .dark ? 0.30 : 0.20))
+    }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         Text(text)
             .font(.caption2)
             .fontWeight(.semibold)
@@ -52,10 +67,14 @@ struct CalendarPill: View {
             .padding(.horizontal, 4)
             .padding(.vertical, 2)
             .frame(maxWidth: .infinity)
-            .background(
-                (neutralBackground ? Color.secondary : color).opacity(reduceTransparency ? 1.0 : neutralBackground ? (colorScheme == .dark ? 0.22 : 0.12) : (colorScheme == .dark ? 0.30 : 0.20)),
-                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
-            )
+            .background(backgroundColor, in: shape)
+            .overlay {
+                // Fond système opaque : un liseré de la couleur du solde garde la forme
+                // de la capsule visible sur le fond de la cellule.
+                if reduceTransparency && neutralBackground {
+                    shape.strokeBorder(color, lineWidth: 1)
+                }
+            }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 }
@@ -72,6 +91,7 @@ struct ImprovedCalendarCell: View {
 
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private let calendar = CalendarGridLayout.displayCalendar
 
     private var workDay: WorkDay? { workDays.first }
@@ -82,8 +102,12 @@ struct ImprovedCalendarCell: View {
     private var isPlainWork: Bool { workDays.allSatisfy { $0.type == .work } }
 
     /// Vert si la journée dépasse l'horaire, rouge si elle est en dessous, neutre sinon.
+    /// Avec « Réduire la transparence », le neutre passe en couleur primaire : le bleu
+    /// système sur fond blanc opaque reste sous 4,5:1.
     private var balanceColor: Color {
-        overtimeSeconds > 0 ? DS.Colors.positive : overtimeSeconds < 0 ? DS.Colors.negative : DS.Colors.work
+        overtimeSeconds > 0 ? DS.Colors.positive
+            : overtimeSeconds < 0 ? DS.Colors.negative
+            : (reduceTransparency ? Color.primary : DS.Colors.work)
     }
 
     private var hoursPill: some View {
@@ -478,9 +502,9 @@ struct WorkDayTimelineView: View {
         return "\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
     }
 
+    /// Pause en heures-minutes, arrondie à la minute (formateur partagé).
     private func formatDuration(_ duration: TimeInterval) -> String {
-        let minutes = Int(duration / 60)
-        return String(format: "%dh%02d", minutes / 60, minutes % 60)
+        WorkTimeCalculations.formattedTimeInterval(duration)
     }
 }
 

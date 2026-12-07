@@ -22,8 +22,7 @@ struct CalendarSelectionPreview: View {
     }
 
     private var formattedBalance: String {
-        let value = WorkTimeCalculations.formattedSecondsRounded(balanceSeconds)
-        return balanceSeconds > 0 ? "+\(value)" : value
+        WorkTimeCalculations.formattedSignedSecondsRounded(balanceSeconds)
     }
 
     var body: some View {
@@ -133,12 +132,13 @@ struct CalendarSelectionPreview: View {
 
     private var hoursLabel: some View {
         Label(WorkTimeCalculations.formattedHoursRounded(totalHours), systemImage: "clock")
-            .accessibilityLabel("calendar.preview.hours".localized(WorkTimeCalculations.formattedHoursRounded(totalHours)))
+            .accessibilityLabel("calendar.preview.hours".localized(WorkTimeCalculations.spokenHours(totalHours)))
     }
 
     private var balanceLabel: some View {
         Text("calendar.preview.balance".localized(formattedBalance))
             .foregroundStyle(DS.Colors.balance(Double(balanceSeconds)))
+            .accessibilityLabel("calendar.preview.balance".localized(WorkTimeCalculations.spokenSeconds(balanceSeconds)))
             .accessibilityIdentifier("calendar.preview.balance")
     }
 }

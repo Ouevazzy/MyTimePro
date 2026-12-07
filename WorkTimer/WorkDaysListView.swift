@@ -48,6 +48,66 @@ struct WorkDayMonthSelection: Hashable {
     }
 }
 
+/// Recherche dans tout l'historique : la liste ne charge qu'un mois, la recherche
+/// interroge la base entière (note et libellé du type), des plus récentes aux plus anciennes.
+enum WorkDayHistorySearch {
+    /// Plafond de résultats : une recherche très large reste rapide à afficher.
+    static let fetchLimit = 300
+
+    /// Texte cherché sans espaces de bord, ou nil s'il est vide.
+    static func normalizedQuery(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Types dont le libellé traduit contient le texte cherché. Le libellé n'est pas
+    /// enregistré en base : on le convertit en `typeRawValue` avant la requête.
+    static func matchingTypeRawValues(
+        for query: String,
+        typeLabel: (WorkDayType) -> String = { $0.localizedName }
+    ) -> [String] {
+        WorkDayType.allCases
+            .filter { typeLabel($0).localizedStandardContains(query) }
+            .map(\.rawValue)
+    }
+
+    /// Requête sur tout l'historique, insensible à la casse et aux accents
+    /// (`localizedStandardContains`), triée par date décroissante.
+    /// Renvoie nil si le texte est vide : la liste garde alors son affichage mensuel.
+    static func descriptor(
+        for text: String,
+        type: WorkDayType? = nil,
+        typeLabel: (WorkDayType) -> String = { $0.localizedName },
+        fetchLimit: Int = WorkDayHistorySearch.fetchLimit
+    ) -> FetchDescriptor<WorkDay>? {
+        guard let query = normalizedQuery(text) else { return nil }
+        let typeRawValues = matchingTypeRawValues(for: query, typeLabel: typeLabel)
+
+        let predicate: Predicate<WorkDay>
+        if let requiredType = type?.rawValue {
+            predicate = #Predicate<WorkDay> { workDay in
+                !workDay.isDeleted &&
+                workDay.typeRawValue == requiredType &&
+                ((workDay.note?.localizedStandardContains(query) ?? false) ||
+                 typeRawValues.contains(workDay.typeRawValue))
+            }
+        } else {
+            predicate = #Predicate<WorkDay> { workDay in
+                !workDay.isDeleted &&
+                ((workDay.note?.localizedStandardContains(query) ?? false) ||
+                 typeRawValues.contains(workDay.typeRawValue))
+            }
+        }
+
+        var descriptor = FetchDescriptor<WorkDay>(
+            predicate: predicate,
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        descriptor.fetchLimit = fetchLimit
+        return descriptor
+    }
+}
+
 struct WorkDaysListView: View {
     // MARK: - Environment & Properties
     @Environment(\.modelContext) private var modelContext
@@ -78,10 +138,14 @@ struct WorkDaysListView: View {
     @State private var cachedMonthlyStats: (totalHours: Double, overtimeSeconds: Int, totalBonus: Double) = (0, 0, 0)
     @State private var loadTask: Task<Void, Never>?
     @State private var searchTask: Task<Void, Never>?
-    /// Repère du cache des stats à l'ouverture d'une fiche : il change à chaque sauvegarde.
-    @State private var statsStampAtEditorOpen: Date?
+    /// Texte dont les résultats (tout l'historique) sont affichés ; nil = affichage mensuel.
+    @State private var historySearchQuery: String?
 
     // MARK: - Computed Properties
+    private var isHistorySearch: Bool {
+        historySearchQuery != nil
+    }
+
     private var currentMonth: Int {
         visibleMonth.month
     }
@@ -109,8 +173,14 @@ struct WorkDaysListView: View {
     // MARK: - Body
     var body: some View {
         VStack(spacing: 0) {
-            monthNavigationHeader
-            
+            // Pendant une recherche, les résultats couvrent tout l'historique :
+            // la navigation par mois laisse place à un en-tête qui le dit.
+            if isHistorySearch {
+                historySearchHeader
+            } else {
+                monthNavigationHeader
+            }
+
             if !isSearching && (!readFailed || visibleMonth == lastLoadedMonth) {
                 MonthlyStatsHeader(stats: cachedMonthlyStats)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -190,21 +260,17 @@ struct WorkDaysListView: View {
                 }
             }
         }
-        .sheet(isPresented: $showAddWorkDayView, onDismiss: {
-            reloadIfEditorSaved()
-        }) {
+        // L'enregistrement d'une fiche publie `.workDaysDidChange` : la liste se
+        // recharge alors d'elle-même ; « Annuler » ne déclenche aucune relecture.
+        .sheet(isPresented: $showAddWorkDayView) {
             NavigationStack {
                 AddEditWorkDayView(workDay: WorkDay(date: defaultNewWorkDayDate, type: .work))
             }
-            .onAppear { statsStampAtEditorOpen = StatsCache.shared.lastUpdate }
         }
-        .sheet(item: $selectedWorkDay, onDismiss: {
-            reloadIfEditorSaved()
-        }) { workDay in
+        .sheet(item: $selectedWorkDay) { workDay in
             NavigationStack {
                 AddEditWorkDayView(workDay: workDay)
             }
-            .onAppear { statsStampAtEditorOpen = StatsCache.shared.lastUpdate }
         }
         .alert("delete.confirm.title".localized, isPresented: $showingDeleteConfirmation) {
             Button("action.cancel".localized, role: .cancel) { }
@@ -252,6 +318,10 @@ struct WorkDaysListView: View {
             filterWorkDaysAsync()
         }
         .onChange(of: visibleMonth) { _, _ in
+            filterWorkDaysAsync()
+        }
+        // Saisie, suppression ou import iCloud : relecture du mois (lecture seule).
+        .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
             filterWorkDaysAsync()
         }
         .onChange(of: searchText) { _, _ in
@@ -319,6 +389,18 @@ struct WorkDaysListView: View {
         .background(Color(.systemGroupedBackground))
     }
 
+    /// En-tête court des résultats de recherche (tout l'historique).
+    private var historySearchHeader: some View {
+        Label("workDays.search.allHistory".localized, systemImage: "clock.arrow.circlepath")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(DS.Colors.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, DS.Spacing.sm)
+            .padding(.horizontal, DS.Spacing.lg)
+            .background(Color(.systemGroupedBackground))
+            .accessibilityAddTraits(.isHeader)
+    }
+
     private var workDaysList: some View {
         List {
             ForEach(workDaySections) { section in
@@ -328,6 +410,7 @@ struct WorkDaysListView: View {
                     weekStart: section.date,
                     totalHours: days.reduce(0) { $0 + $1.totalHours },
                     overtimeSeconds: days.reduce(0) { $0 + $1.overtimeSeconds },
+                    showsYear: isHistorySearch,
                     isEditMode: isEditMode,
                     isSelected: !days.isEmpty && days.allSatisfy { selectedWorkDays.contains($0.id) },
                     onToggleSelection: {
@@ -352,7 +435,9 @@ struct WorkDaysListView: View {
                                 selectedWorkDay = workDay
                             }
                         }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        // Pas de suppression au balayage complet : un geste trop long
+                        // effaçait la journée d'un coup ; il faut toucher « Supprimer ».
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 withAnimation(DS.Animation.interactive) {
                                     deleteWorkDay(workDay)
@@ -505,7 +590,13 @@ struct WorkDaysListView: View {
                 lastLoadedMonth = requestedMonth
                 monthWorkDays = filtered
                 cachedMonthlyStats = monthlyStats(from: filtered)
-                applyCurrentFilters(to: filtered)
+                // Recherche en cours : on relance la requête sur tout l'historique.
+                if let query = WorkDayHistorySearch.normalizedQuery(searchText) {
+                    runHistorySearch(query)
+                } else {
+                    historySearchQuery = nil
+                    applyCurrentFilters(to: filtered)
+                }
                 self.isFilteringData = false
 
                 withAnimation(DS.Animation.appear) { self.animateList = true }
@@ -518,14 +609,6 @@ struct WorkDaysListView: View {
         }
     }
     
-    /// Après fermeture d'une fiche : recharge seulement si une journée a été enregistrée.
-    /// AddEditWorkDayView invalide le cache des stats (lastUpdate) à chaque sauvegarde ;
-    /// « Annuler » ne le touche pas.
-    private func reloadIfEditorSaved() {
-        guard StatsCache.shared.lastUpdate != statsStampAtEditorOpen else { return }
-        filterWorkDaysAsync()
-    }
-
     /// Applique les filtres de recherche et de type
     private func applySearchAndTypeFilterAsync() {
         searchTask?.cancel()
@@ -536,8 +619,15 @@ struct WorkDaysListView: View {
                 try? await Task.sleep(for: .milliseconds(180))
             }
             guard !Task.isCancelled else { return }
-            applyCurrentFilters(to: monthWorkDays)
-            
+            if let query = WorkDayHistorySearch.normalizedQuery(searchSnapshot) {
+                // Texte saisi : recherche dans tout l'historique.
+                runHistorySearch(query)
+            } else {
+                // Sans texte : filtre par type sur le mois chargé, comme avant.
+                historySearchQuery = nil
+                applyCurrentFilters(to: monthWorkDays)
+            }
+
             // Animer l'apparition progressive des éléments
             withAnimation(DS.Animation.appear) {
                 self.animateList = true
@@ -561,6 +651,33 @@ struct WorkDaysListView: View {
 
     private func applyCurrentFilters(to workDays: [WorkDay]) {
         replaceDisplayedWorkDays(with: filterWorkDaysWithSearchAndType(workDays))
+    }
+
+    /// Cherche le texte dans tout l'historique (lecture seule) et affiche les résultats
+    /// groupés par semaine, comme la liste mensuelle.
+    private func runHistorySearch(_ query: String) {
+        guard var descriptor = WorkDayHistorySearch.descriptor(for: query, type: selectedType) else {
+            historySearchQuery = nil
+            applyCurrentFilters(to: monthWorkDays)
+            return
+        }
+        descriptor.propertiesToFetch = [
+            \.id, \.date, \.typeRawValue, \.totalHours,
+            \.overtimeSeconds, \.bonusAmount, \.note,
+            \.startTime, \.endTime, \.breakDuration,
+            \.isDeleted, \.modifiedAt
+        ]
+
+        do {
+            let results = try modelContext.fetch(descriptor)
+            historySearchQuery = query
+            replaceDisplayedWorkDays(with: results)
+        } catch {
+            // Repli : recherche dans le mois chargé, comme avant.
+            AppLogger.error("WorkDays history search failed", category: AppLogger.general, error: error)
+            historySearchQuery = nil
+            applyCurrentFilters(to: monthWorkDays)
+        }
     }
 
     private func replaceDisplayedWorkDays(with workDays: [WorkDay]) {
@@ -657,18 +774,10 @@ struct WorkDaysListView: View {
     /// Exécute la suppression par lot des journées sélectionnées
     private func performBatchDelete() {
         let workDaysToDelete = filteredWorkDays.filter { selectedWorkDays.contains($0.id) }
-        let affectedDates = workDaysToDelete.map(\.date)
 
-        for workDay in workDaysToDelete {
-            StatsCache.shared.onWorkDayDeleted(workDay)
-            modelContext.delete(workDay)
-        }
-        
-        // Sauvegarde du contexte
+        // Suppression, rapprochement et sauvegarde en une fois
         do {
-            _ = try WorkDay.reconcileDailyOvertime(in: modelContext, for: affectedDates)
-            try modelContext.save()
-            SiriSummaryCacheService().refresh(using: modelContext)
+            try WorkDayRepository(modelContext: modelContext).delete(workDaysToDelete)
             
             // Réinitialiser la sélection et quitter le mode édition
             withAnimation(DS.Animation.interactive) {
@@ -689,20 +798,16 @@ struct WorkDaysListView: View {
     /// Supprime un WorkDay
     private func deleteWorkDay(_ workDay: WorkDay) {
         let workDayID = workDay.id
-        let affectedDate = workDay.date
-        StatsCache.shared.onWorkDayDeleted(workDay)
-        modelContext.delete(workDay)
-        
-        // Sauvegarde du contexte
+
+        // Suppression, rapprochement et sauvegarde
         do {
-            _ = try WorkDay.reconcileDailyOvertime(in: modelContext, for: [affectedDate])
-            try modelContext.save()
-            SiriSummaryCacheService().refresh(using: modelContext)
+            try WorkDayRepository(modelContext: modelContext).delete(workDay)
             
             // Actualiser la liste filtrée et le groupement
             monthWorkDays.removeAll { $0.id == workDayID }
             cachedMonthlyStats = monthlyStats(from: monthWorkDays)
-            applyCurrentFilters(to: monthWorkDays)
+            // Retire l'entrée de ce qui est affiché (mois ou résultats de recherche).
+            replaceDisplayedWorkDays(with: filteredWorkDays.filter { $0.id != workDayID })
             
         } catch {
             modelContext.rollback()
@@ -769,6 +874,8 @@ struct WeekSectionHeader: View {
     let weekStart: Date
     let totalHours: Double
     let overtimeSeconds: Int
+    /// Ajoute l'année aux dates : utile quand la liste couvre tout l'historique.
+    var showsYear: Bool = false
     var isEditMode: Bool = false
     var isSelected: Bool = false
     var onToggleSelection: (() -> Void)? = nil
@@ -779,7 +886,10 @@ struct WeekSectionHeader: View {
 
     private var rangeText: String {
         let end = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
-        return "\(weekStart.formatted(.dateTime.day().month(.abbreviated))) – \(end.formatted(.dateTime.day().month(.abbreviated)))"
+        let endText = showsYear
+            ? end.formatted(.dateTime.day().month(.abbreviated).year())
+            : end.formatted(.dateTime.day().month(.abbreviated))
+        return "\(weekStart.formatted(.dateTime.day().month(.abbreviated))) – \(endText)"
     }
 
     var body: some View {
@@ -812,15 +922,14 @@ struct WeekSectionHeader: View {
                 .foregroundStyle(Color.primary)
 
             if overtimeSeconds != 0 {
-                let balance = WorkTimeCalculations.formattedSecondsTruncated(overtimeSeconds)
-                let signedBalance = overtimeSeconds > 0 ? "+\(balance)" : balance
+                let signedBalance = WorkTimeCalculations.formattedSignedSecondsRounded(overtimeSeconds)
                 Text(signedBalance)
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(overtimeSeconds > 0 ? DS.Colors.positive : DS.Colors.negative)
                     // VoiceOver : libellé selon le signe, puis le solde signé.
                     .accessibilityLabel(overtimeSeconds > 0 ? "stats.overtimeHours".localized : "stats.missingHours".localized)
-                    .accessibilityValue(signedBalance)
+                    .accessibilityValue(WorkTimeCalculations.spokenSeconds(overtimeSeconds))
             }
         }
         .textCase(nil)
@@ -916,7 +1025,7 @@ struct WorkDayRow: View, Equatable {
                     Spacer()
 
                     if showsOvertime && workDay.type == .work && workDay.overtimeSeconds != 0 {
-                        Text((workDay.overtimeSeconds > 0 ? "+" : "") + workDay.formattedOvertimeHours)
+                        Text(WorkTimeCalculations.formattedSignedSecondsRounded(workDay.overtimeSeconds))
                             .foregroundStyle(workDay.overtimeSeconds > 0 ? DS.Colors.positive : DS.Colors.negative)
                             .font(.system(.callout, design: .rounded))
                             .fontWeight(.medium)

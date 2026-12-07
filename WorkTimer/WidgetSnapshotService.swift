@@ -16,9 +16,13 @@ enum WidgetSnapshotService {
 
     enum Keys {
         static let weeklyHours = "widget.weeklyHours"
+        /// Solde cumulé d'heures sup (solde de départ + toutes les entrées jusqu'à
+        /// aujourd'hui), et non plus le seul total de l'année : clé inchangée.
         static let overtimeSeconds = "widget.overtimeSeconds"
         static let vacationBalance = "widget.vacationBalance"
         static let updatedAt = "widget.updatedAt"
+        /// Réglage « heures décimales », pour que le widget formate comme l'app.
+        static let useDecimalHours = "widget.useDecimalHours"
     }
 
     /// Écrit l'instantané partagé et demande le rafraîchissement des timelines.
@@ -31,7 +35,15 @@ enum WidgetSnapshotService {
         defaults.set(snapshot.overtimeSeconds, forKey: Keys.overtimeSeconds)
         defaults.set(snapshot.vacationBalance, forKey: Keys.vacationBalance)
         defaults.set(Date().timeIntervalSince1970, forKey: Keys.updatedAt)
+        defaults.set(UserSettings.shared.useDecimalHours, forKey: Keys.useDecimalHours)
 
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    /// Met à jour le seul format des heures (réglage modifié) sans toucher aux chiffres.
+    static func writeHourFormat(useDecimalHours: Bool) {
+        guard let defaults = UserDefaults(suiteName: appGroupID) else { return }
+        defaults.set(useDecimalHours, forKey: Keys.useDecimalHours)
         WidgetCenter.shared.reloadAllTimelines()
     }
 }

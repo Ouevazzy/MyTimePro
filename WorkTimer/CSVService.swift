@@ -16,6 +16,15 @@ class CSVService {
     
     // MARK: - CSV Generation
 
+    /// Durée « 7h30 » au format fixe de l'export, indépendant de la langue,
+    /// pour que les fichiers restent identiques d'une version à l'autre.
+    private func csvHoursMinutes(_ seconds: TimeInterval) -> String {
+        HoursFormatter.hoursMinutesText(
+            totalMinutes: HoursFormatter.roundedMinutes(seconds: seconds),
+            pattern: HoursFormatter.defaultHoursMinutesPattern
+        )
+    }
+
     func generateDetailedExport(workDays: [WorkDay], useDecimalHours: Bool) -> String {
         var rows: [[String]] = [
             "export.csv.header".localized
@@ -38,8 +47,8 @@ class CSVService {
                 totalHours = decimal(day.totalHours)
                 overtimeHours = decimal(Double(day.overtimeSeconds) / 3600.0)
             } else {
-                totalHours = WorkTimeCalculations.formattedTimeInterval(day.totalHours * 3600)
-                overtimeHours = WorkTimeCalculations.formattedTimeInterval(Double(day.overtimeSeconds))
+                totalHours = csvHoursMinutes(day.totalHours * 3600)
+                overtimeHours = csvHoursMinutes(Double(day.overtimeSeconds))
             }
 
             rows.append([
@@ -47,7 +56,7 @@ class CSVService {
                 day.type.localizedName,
                 day.startTime.map { timeFormatter.string(from: $0) } ?? "",
                 day.endTime.map { timeFormatter.string(from: $0) } ?? "",
-                WorkTimeCalculations.formattedTimeInterval(day.breakDuration),
+                csvHoursMinutes(day.breakDuration),
                 totalHours,
                 overtimeHours,
                 decimal(day.bonusAmount),

@@ -1,8 +1,11 @@
 import SwiftUI
 import Charts
+import Accessibility
 
 /// Histogramme du solde d'heures par mois, en tête de Statistiques.
 /// Vert au-dessus de zéro, rouge en dessous : on voit d'un coup d'œil les mois chargés.
+/// Le sens de la barre (au-dessus ou au-dessous de la ligne zéro) porte aussi le signe,
+/// et VoiceOver le dit en toutes lettres.
 struct StatsOvertimeChart: View, Equatable {
     struct Point: Identifiable, Equatable {
         let month: Int
@@ -60,11 +63,12 @@ struct StatsOvertimeChart: View, Equatable {
                 .foregroundStyle(point.overtimeHours >= 0 ? DS.Colors.positive : DS.Colors.negative)
                 .cornerRadius(3)
                 .accessibilityLabel(point.monthStart.formatted(.dateTime.month(.wide)))
-                .accessibilityValue(point.label)
+                .accessibilityValue(ChartAccessibility.balancePhrase(hours: point.overtimeHours))
 
                 RuleMark(y: .value("", 0))
                     .foregroundStyle(Color.secondary.opacity(0.4))
                     .lineStyle(StrokeStyle(lineWidth: 1))
+                    .accessibilityHidden(true)
             }
             .chartXAxis {
                 AxisMarks(values: .stride(by: .month)) { _ in
@@ -82,9 +86,46 @@ struct StatsOvertimeChart: View, Equatable {
                 }
             }
             .frame(height: 160)
+            .accessibilityChartDescriptor(Descriptor(points: points))
             .accessibilityIdentifier("stats.overtimeChart")
         }
         .padding(DS.Spacing.lg)
         .dsContentSurface()
+    }
+
+    /// Description audio du graphique (Graphiques audio de VoiceOver) : une série,
+    /// le solde signé de chaque mois.
+    struct Descriptor: AXChartDescriptorRepresentable {
+        let points: [Point]
+
+        func makeChartDescriptor() -> AXChartDescriptor {
+            let monthNames = points.map { $0.monthStart.formatted(.dateTime.month(.wide)) }
+            let xAxis = AXCategoricalDataAxisDescriptor(
+                title: "charts.axis.month".localized,
+                categoryOrder: monthNames
+            )
+            let yAxis = AXNumericDataAxisDescriptor(
+                title: "stats.overtimeHours".localized,
+                range: ChartAccessibility.hoursRange(points.map(\.overtimeHours)),
+                gridlinePositions: [0]
+            ) { value in
+                ChartAccessibility.balancePhrase(hours: value)
+            }
+            let series = AXDataSeriesDescriptor(
+                name: "charts.accessibility.balanceSeries".localized,
+                isContinuous: false,
+                dataPoints: zip(monthNames, points).map { name, point in
+                    AXDataPoint(x: name, y: point.overtimeHours, label: ChartAccessibility.balancePhrase(hours: point.overtimeHours))
+                }
+            )
+            return AXChartDescriptor(
+                title: "stats.chart.overtimeTitle".localized,
+                summary: ChartAccessibility.periodSummary(balanceHours: points.reduce(0) { $0 + $1.overtimeHours }),
+                xAxis: xAxis,
+                yAxis: yAxis,
+                additionalAxes: [],
+                series: [series]
+            )
+        }
     }
 }

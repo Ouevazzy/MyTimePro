@@ -158,7 +158,9 @@ struct LiveTimerCard: View {
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(Text("timer.accessibility.elapsed".localized(Self.formatElapsed(timer.workedSeconds(at: now)))))
+                // VoiceOver : durée longue (« 1 heure, 5 minutes et 30 secondes »), pas une heure du jour.
+                .accessibilityLabel(Text("timer.accessibility.elapsed".localized(
+                    HoursFormatter.spokenText(seconds: max(0, timer.workedSeconds(at: now)), includeSeconds: true))))
             }
 
             HStack(spacing: DS.Spacing.sm) {

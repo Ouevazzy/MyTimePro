@@ -21,6 +21,7 @@ struct WorkTimeSettingsSection: View {
     @State private var isRecalculating = false
     @State private var recalcUpdatedCount: Int?
     @State private var scheduleBaseline: String = ""
+    @State private var overtimeRefreshTask: Task<Void, Never>?
 
     enum BalanceUnit: String, CaseIterable, Identifiable {
         case days, hours
@@ -111,10 +112,9 @@ struct WorkTimeSettingsSection: View {
         guard scheduleSignature != scheduleBaseline else { return }
         scheduleBaseline = scheduleSignature
         Task { @MainActor in
-            do { _ = try WorkDay.recalculateOvertime(in: modelContext) }
+            // Le dépôt invalide les stats et rafraîchit Siri, le widget et la montre.
+            do { try WorkDayRepository(modelContext: modelContext).recalculateOvertime() }
             catch { modelContext.rollback(); ErrorManager.shared.handle(error, context: "RecalculateOvertime") }
-            StatsCache.shared.invalidateAll()
-            SiriSummaryCacheService().refresh(using: modelContext)
         }
     }
 
@@ -125,7 +125,7 @@ struct WorkTimeSettingsSection: View {
             Text("settings.workTime.weeklyHours".localized).font(.headline)
             Button(action: { weeklyHours = settings.weeklyHours; showingHoursPicker = true }) {
                 HStack {
-                    Text(settings.weeklyHours.decimalText(1) + "time.hours.short".localized)
+                    Text(HoursFormatter.decimalText(hours: settings.weeklyHours, fractionDigits: 1))
                         .font(.title).fontWeight(.semibold).foregroundStyle(.primary)
                     Spacer()
                     Image(systemName: "slider.horizontal.3").foregroundStyle(.blue)
@@ -170,7 +170,7 @@ struct WorkTimeSettingsSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("settings.workTime.dailyHours".localized).font(.headline)
             HStack {
-                Text(calculatedDailyHours.decimalText(2) + "time.hours.short".localized)
+                Text(HoursFormatter.decimalText(hours: calculatedDailyHours))
                     .font(.title3).fontWeight(.semibold)
                 Text("settings.calculated".localized).font(.caption).foregroundStyle(.secondary)
             }
@@ -230,7 +230,7 @@ struct WorkTimeSettingsSection: View {
                                 .background(RoundedRectangle(cornerRadius: 8).fill(Color.blue.opacity(0.12)))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("\(weekDays[index]), \(settings.formatHours(hours))")
+                            .accessibilityLabel("\(weekDays[index]), \(HoursFormatter.spokenText(hours: hours))")
                         } else {
                             Text("settings.workTime.restDay".localized)
                                 .font(.subheadline).foregroundStyle(.secondary)
@@ -256,7 +256,7 @@ struct WorkTimeSettingsSection: View {
                 Text("settings.workTime.weeklyTotal".localized)
                     .font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
-                Text(weeklyTotalHours.decimalText(1) + "time.hours.short".localized)
+                Text(HoursFormatter.decimalText(hours: weeklyTotalHours, fractionDigits: 1))
                     .font(.headline).fontWeight(.semibold).monospacedDigit()
             }
             .padding()
@@ -357,9 +357,8 @@ struct WorkTimeSettingsSection: View {
         isRecalculating = true
         Task { @MainActor in
             do {
-                let count = try WorkDay.recalculateOvertime(in: modelContext)
-                StatsCache.shared.invalidateAll()
-                SiriSummaryCacheService().refresh(using: modelContext)
+                let count = try WorkDayRepository(modelContext: modelContext)
+                    .recalculateOvertime().updatedCount
                 Haptic.notification(.success)
                 recalcUpdatedCount = count
             } catch {
@@ -530,6 +529,9 @@ struct WorkTimeSettingsSection: View {
             }
             .font(.caption).foregroundStyle(.blue).padding()
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.blue.opacity(0.1)))
+
+            Divider()
+            initialOvertimeRow
         }
         .padding()
         .background(
@@ -537,6 +539,91 @@ struct WorkTimeSettingsSection: View {
                 .fill(Color.green.opacity(0.05))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.green.opacity(0.3), lineWidth: 1))
         )
+    }
+}
+
+// MARK: - Solde d'heures sup de départ
+
+extension WorkTimeSettingsSection {
+    /// Solde d'heures sup reporté d'un ancien suivi ou de l'employeur, saisi comme
+    /// le solde de congés de départ. Négatif si des heures restent à rattraper.
+    var initialOvertimeRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("settings.overtime.initialBalance".localized).font(.subheadline).fontWeight(.medium)
+            HStack {
+                TextField("", value: $settings.initialOvertimeHours,
+                          format: .number.precision(.fractionLength(0...2)))
+                    // Clavier avec le signe « - » : le solde peut être négatif.
+                    .keyboardType(.numbersAndPunctuation).textFieldStyle(.roundedBorder).frame(width: 80)
+                    .accessibilityLabel("settings.overtime.initialBalance".localized)
+                Text("settings.vacation.unitHours".localized).foregroundStyle(.secondary)
+                Spacer()
+                Stepper("settings.overtime.initialBalance".localized,
+                        value: $settings.initialOvertimeHours, in: -2000...2000, step: 0.5)
+                    .labelsHidden()
+            }
+            .padding().background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+
+            // Valeur affichée comme ailleurs dans l'app (« +12h30 » ou « +12.50 h »).
+            Text(WorkTimeCalculations.formattedSignedSecondsRounded(settings.initialOvertimeSeconds))
+                .font(.caption).monospacedDigit()
+                .foregroundStyle(DS.Colors.balance(Double(settings.initialOvertimeSeconds)))
+                .accessibilityHidden(true)
+            Text("settings.overtime.initialBalanceHelp".localized)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            // Date du solde : un solde communiqué par l'employeur contient déjà les
+            // heures saisies avant cette date, elles ne sont pas comptées une seconde fois.
+            Toggle("settings.overtime.balanceDateToggle".localized, isOn: initialOvertimeDateEnabled)
+                .font(.subheadline)
+            if let balanceDate = settings.initialOvertimeDate {
+                DatePicker("settings.overtime.balanceDate".localized,
+                           selection: initialOvertimeDateSelection(default: balanceDate),
+                           displayedComponents: .date)
+                    .font(.subheadline)
+            }
+            Text("settings.overtime.balanceDateHelp".localized)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .onChange(of: settings.initialOvertimeHours) {
+            refreshOvertimeSummary()
+        }
+        .onChange(of: settings.initialOvertimeDate) {
+            refreshOvertimeSummary()
+        }
+    }
+
+    /// Activation de la date du solde ; par défaut la veille (solde à la fin d'hier).
+    private var initialOvertimeDateEnabled: Binding<Bool> {
+        Binding(
+            get: { settings.initialOvertimeDate != nil },
+            set: { isOn in
+                let calendar = Calendar.current
+                let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: Date()))
+                settings.initialOvertimeDate = isOn ? yesterday : nil
+            }
+        )
+    }
+
+    /// Date du solde, ramenée au début du jour.
+    private func initialOvertimeDateSelection(default balanceDate: Date) -> Binding<Date> {
+        Binding(
+            get: { settings.initialOvertimeDate ?? balanceDate },
+            set: { settings.initialOvertimeDate = Calendar.current.startOfDay(for: $0) }
+        )
+    }
+
+    /// Le solde affiché par Siri, le widget et la montre inclut ce réglage :
+    /// on les rafraîchit une fois la saisie terminée (aucune journée n'a changé).
+    private func refreshOvertimeSummary() {
+        overtimeRefreshTask?.cancel()
+        overtimeRefreshTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            SiriSummaryCacheService().refresh(using: modelContext)
+        }
     }
 }
 
@@ -621,9 +708,9 @@ private struct DailyHoursPickerView: View {
 
     private var formattedValue: String {
         if UserSettings.shared.useDecimalHours {
-            return (selectedHours).decimalText(2) + "h"
+            return HoursFormatter.decimalText(hours: selectedHours)
         }
-        return String(format: "%dh%02d", hourSelection, minuteSelection)
+        return WorkTimeCalculations.hoursMinutesText(hours: selectedHours)
     }
 }
 

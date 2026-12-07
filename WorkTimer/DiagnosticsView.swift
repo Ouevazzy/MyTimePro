@@ -451,9 +451,7 @@ struct DiagnosticsView: View {
     }
     
     private func formatHours(_ hours: Double) -> String {
-        let h = Int(hours)
-        let m = Int((hours - Double(h)) * 60)
-        return String(format: "%dh%02d", h, abs(m))
+        WorkTimeCalculations.hoursMinutesText(hours: hours)
     }
     
     private func formatSeconds(_ seconds: Int) -> String {
@@ -464,53 +462,26 @@ struct DiagnosticsView: View {
         Self.shortTimeFormatter.string(from: date)
     }
     
+    /// Recalcul de l'année affichée : même implémentation que les Réglages
+    /// (WorkDay.recalculateOvertime), puis invalidation des stats et rafraîchissement
+    /// de Siri, du widget et de la montre par WorkDayRepository.
     private func recalculateAllHours() {
-        let yearWorkDays = activeSelectedYearWorkDays
-        let previousValues = Dictionary(uniqueKeysWithValues: yearWorkDays.map {
-            ($0.id, ($0.totalHours, $0.overtimeSeconds))
-        })
-        
-        var modifiedCount = 0
-        var unchangedCount = 0
-        var totalOvertimeBefore: Int = 0
-        var totalOvertimeAfter: Int = 0
-        
-        for workDay in yearWorkDays {
-            totalOvertimeBefore += workDay.overtimeSeconds
-            
-            // Recalculer les heures
-            workDay.calculateHours()
-        }
-
-        _ = WorkDay.reconcileDailyOvertime(for: yearWorkDays)
-
-        for workDay in yearWorkDays {
-            totalOvertimeAfter += workDay.overtimeSeconds
-            guard let previous = previousValues[workDay.id] else { continue }
-            if workDay.overtimeSeconds != previous.1 || abs(workDay.totalHours - previous.0) > 0.001 {
-                modifiedCount += 1
-            } else {
-                unchangedCount += 1
-            }
-        }
-        
-        // Sauvegarder les changements
         do {
-            try modelContext.save()
-            
-            let beforeFormatted = formatSeconds(totalOvertimeBefore)
-            let afterFormatted = formatSeconds(totalOvertimeAfter)
-            let differenceSeconds = totalOvertimeAfter - totalOvertimeBefore
-            let differenceFormatted = formatSeconds(differenceSeconds)
-            
+            let result = try WorkDayRepository(modelContext: modelContext)
+                .recalculateOvertime(year: selectedYear)
+
+            let beforeFormatted = formatSeconds(result.overtimeBefore)
+            let afterFormatted = formatSeconds(result.overtimeAfter)
+            let differenceFormatted = formatSeconds(result.overtimeAfter - result.overtimeBefore)
+
             recalculateResultMessage = "diagnostics.recalculate.result".localized(
-                yearWorkDays.count, modifiedCount, unchangedCount,
+                result.examinedCount, result.updatedCount, result.examinedCount - result.updatedCount,
                 beforeFormatted, afterFormatted, differenceFormatted
             )
         } catch {
             recalculateResultMessage = "diagnostics.recalculate.saveError".localized(error.localizedDescription)
         }
-        
+
         showingRecalculateResult = true
     }
 

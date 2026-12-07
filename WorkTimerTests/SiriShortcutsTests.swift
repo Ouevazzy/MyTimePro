@@ -253,7 +253,8 @@ struct SiriShortcutsTests {
         let snapshot = try service.snapshot(using: context)
 
         #expect(snapshot.weeklyHours == previousYearDay.totalHours + currentYearDay.totalHours)
-        #expect(snapshot.overtimeSeconds == currentYearDay.overtimeSeconds)
+        // Solde cumulé : il ne repart pas à zéro au 1er janvier (solde de départ inclus).
+        #expect(snapshot.overtimeSeconds == previousYearDay.overtimeSeconds + currentYearDay.overtimeSeconds + UserSettings.shared.initialOvertimeSeconds)
     }
 
     @Test("Le rafraîchissement du résumé Siri écrit le cache utilisé hors app")

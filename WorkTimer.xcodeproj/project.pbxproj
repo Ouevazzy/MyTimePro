@@ -98,9 +98,17 @@
 		A10000000000000000000020 /* Exceptions for "WorkTimerWidget" folder in "WorkTimer" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				HoursFormatter.swift,
 				TimerIntents.swift,
 			);
 			target = 172C0F4E2D0A22830006B730 /* WorkTimer */;
+		};
+		A10000000000000000000021 /* Exceptions for "WorkTimerWidget" folder in "WorkTimerWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				HoursFormatter.swift,
+			);
+			target = A30000000000000000000007 /* WorkTimerWatch */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -123,6 +131,7 @@
 			exceptions = (
 				A10000000000000000000003 /* Exceptions for "WorkTimerWidget" folder in "WorkTimerWidget" target */,
 				A10000000000000000000020 /* Exceptions for "WorkTimerWidget" folder in "WorkTimer" target */,
+				A10000000000000000000021 /* Exceptions for "WorkTimerWidget" folder in "WorkTimerWatch" target */,
 			);
 			path = WorkTimerWidget;
 			sourceTree = "<group>";

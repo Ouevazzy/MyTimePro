@@ -388,6 +388,23 @@ extension StatsCache {
         }
     }
     
+    /// Invalide les mois des dates touchées et les congés de leurs années.
+    /// Utilisé par WorkDayRepository, qui ne connaît pas toujours le type
+    /// des entrées (suppression, import iCloud) : les congés sont donc
+    /// toujours recalculés pour les années concernées.
+    func onWorkDaysChanged(on dates: [Date]) {
+        let calendar = Calendar.current
+        var months = Set<DateComponents>()
+        for date in dates {
+            months.insert(calendar.dateComponents([.year, .month], from: date))
+        }
+        for components in months {
+            guard let year = components.year, let month = components.month else { continue }
+            invalidateMonth(year: year, month: month)
+            vacationCache.removeValue(forKey: year)
+        }
+    }
+
     func onWorkDayDeleted(_ workDay: WorkDay) {
         onWorkDayChanged(workDay)
     }

@@ -2,7 +2,8 @@
 //  EntryCheck.swift
 //  WorkTimer
 //
-//  Contrôle de saisie : jours oubliés, fins de journée et pauses manquantes.
+//  Contrôle de saisie : jours oubliés, fins de journée, plages qui se
+//  chevauchent et pauses manquantes.
 //  Aide à compléter ses heures, sans juger de la conformité : l'obligation de
 //  saisie incombe à l'employeur (art. 46 LTr, art. 73 OLT 1).
 //
@@ -16,6 +17,8 @@ struct EntryIssue: Identifiable, Equatable {
         case missingDay
         /// Travail avec un début mais pas de fin, ou l'inverse.
         case missingEnd
+        /// Plages de travail du même jour qui se recouvrent : heures comptées deux fois.
+        case overlap
         /// Pauses plus courtes que le minimum de l'art. 15 LTr.
         case shortBreak(minutes: Int, minimum: Int)
 
@@ -23,6 +26,7 @@ struct EntryIssue: Identifiable, Equatable {
             switch self {
             case .missingDay: "missingDay"
             case .missingEnd: "missingEnd"
+            case .overlap: "overlap"
             case .shortBreak: "shortBreak"
             }
         }
@@ -84,6 +88,9 @@ enum EntryCheck {
                 $0.type == .work && ($0.startTime == nil || $0.endTime == nil)
             }) {
                 issues.append(EntryIssue(date: day, kind: .missingEnd, entryID: open.id))
+            } else if let overlapping = firstOverlap(in: entries) {
+                // Signalé avant la pause : corriger le recouvrement change aussi la pause.
+                issues.append(EntryIssue(date: day, kind: .overlap, entryID: overlapping.id))
             } else if let issue = breakIssue(on: day, entries: entries) {
                 issues.append(issue)
             }
@@ -93,10 +100,32 @@ enum EntryCheck {
         return issues.reversed()
     }
 
-    private static func breakIssue(on day: Date, entries: [WorkDay]) -> EntryIssue? {
-        let ranges = entries
-            .filter { $0.type == .work && $0.startTime != nil && $0.endTime != nil }
+    /// Vrai si deux plages se recouvrent. Des plages qui se suivent (8–12 h puis
+    /// 12–16 h) ne se chevauchent pas.
+    static func overlaps(_ first: (start: Date, end: Date), _ second: (start: Date, end: Date)) -> Bool {
+        first.start < second.end && second.start < first.end
+    }
+
+    /// Plages de travail complètes (début et fin), triées par début.
+    static func completeRanges(in entries: [WorkDay]) -> [WorkDay] {
+        entries
+            .filter { !$0.isDeleted && $0.type == .work && $0.startTime != nil && $0.endTime != nil }
             .sorted { $0.startTime! < $1.startTime! }
+    }
+
+    /// Première plage qui commence avant la fin d'une plage précédente du même jour.
+    static func firstOverlap(in entries: [WorkDay]) -> WorkDay? {
+        let ranges = completeRanges(in: entries)
+        guard var lastEnd = ranges.first?.endTime else { return nil }
+        for range in ranges.dropFirst() {
+            if range.startTime! < lastEnd { return range }
+            lastEnd = max(lastEnd, range.endTime!)
+        }
+        return nil
+    }
+
+    private static func breakIssue(on day: Date, entries: [WorkDay]) -> EntryIssue? {
+        let ranges = completeRanges(in: entries)
         guard let longest = ranges.max(by: { $0.totalHours < $1.totalHours }) else { return nil }
 
         let worked = Int((ranges.reduce(0) { $0 + $1.totalHours } * 60).rounded())

@@ -98,9 +98,71 @@ struct EntryCheckTests {
         #expect(check(base + [work(27, 8, 12, pause: 0), work(27, 12, 16, pause: 0)]).map(\.kind)
                 == [.shortBreak(minutes: 0, minimum: 30)])
         #expect(check(base + [work(27, 8, 13, pause: 0)]).isEmpty)
-        // Plages qui se chevauchent : pas de pause négative.
+        // Plages qui se chevauchent : signalées comme recouvrement, pas comme pause.
         #expect(check(base + [work(27, 8, 13, pause: 0), work(27, 12, 16, pause: 0)]).map(\.kind)
-                == [.shortBreak(minutes: 0, minimum: 30)])
+                == [.overlap])
+    }
+
+    @Test("Plages qui se chevauchent, avec la plage à ouvrir")
+    func overlap() throws {
+        let base = Array(fullWeek.dropLast())
+        let morning = work(27, 8, 12, pause: 0)
+        let afternoon = work(27, 11, 17, pause: 0)
+        let issue = try #require(check(base + [afternoon, morning]).first)
+        #expect(issue.kind == .overlap)
+        #expect(issue.entryID == afternoon.id)
+        #expect(issue.id == "2026-11-27:overlap")
+        // Même plage saisie deux fois.
+        #expect(check(base + [work(27, 8, 17), work(27, 8, 17)]).map(\.kind) == [.overlap])
+        // Plage contenue dans une autre, après une plage plus longue.
+        #expect(check(base + [work(27, 7, 18, pause: 60), work(27, 9, 10, pause: 0)]).map(\.kind) == [.overlap])
+        // Plages qui se suivent ou séparées : pas de recouvrement.
+        #expect(!check(base + [work(27, 8, 12, pause: 0), work(27, 12, 16, pause: 0)]).contains { $0.kind == .overlap })
+        #expect(check(base + [work(27, 8, 12, pause: 0), work(27, 13, 17, pause: 0)]).isEmpty)
+        // Une absence le même jour n'est pas une plage.
+        #expect(check(base + [work(27, 8, 17), WorkDay(date: day(27), breakDuration: 0, type: .halfDayVacation)]).isEmpty)
+        // Plage supprimée : ignorée.
+        let deleted = work(27, 10, 11, pause: 0)
+        deleted.isDeleted = true
+        #expect(check(base + [work(27, 8, 17), deleted]).isEmpty)
+    }
+
+    @Test("Fin manquante signalée avant le recouvrement")
+    func missingEndBeforeOverlap() {
+        let open = WorkDay(date: day(27), startTime: day(27, hour: 9), type: .work)
+        let days = Array(fullWeek.dropLast()) + [work(27, 8, 12, pause: 0), work(27, 10, 14, pause: 0), open]
+        #expect(check(days).map(\.kind) == [.missingEnd])
+    }
+
+    @Test("Recouvrement de deux plages")
+    func overlapsRanges() {
+        let range = (start: day(27, hour: 8), end: day(27, hour: 12))
+        #expect(EntryCheck.overlaps(range, (start: day(27, hour: 11), end: day(27, hour: 13))))
+        #expect(EntryCheck.overlaps(range, (start: day(27, hour: 9), end: day(27, hour: 10))))
+        #expect(EntryCheck.overlaps(range, range))
+        #expect(!EntryCheck.overlaps(range, (start: day(27, hour: 12), end: day(27, hour: 16))))
+        #expect(!EntryCheck.overlaps(range, (start: day(27, hour: 6), end: day(27, hour: 8))))
+    }
+
+    @Test("Plage suivante proposée dans le formulaire")
+    func followingRange() throws {
+        let calendar = EntryCheck.calendar
+        let ranges = [(start: day(27, hour: 8), end: day(27, hour: 12)), (start: day(27, hour: 7), end: day(27, hour: 9))]
+        // Heure de fin habituelle plus tard : elle est gardée.
+        let afternoon = try #require(WorkDayFormDraft.followingRange(
+            after: ranges, usualEnd: day(3, month: 1, hour: 17), on: day(27), calendar: calendar))
+        #expect(afternoon.start == day(27, hour: 12))
+        #expect(afternoon.end == day(27, hour: 17))
+        // Heure habituelle déjà passée : une heure après le début.
+        let late = try #require(WorkDayFormDraft.followingRange(
+            after: ranges, usualEnd: day(3, month: 1, hour: 11), on: day(27), calendar: calendar))
+        #expect(late.start == day(27, hour: 12))
+        #expect(late.end == day(27, hour: 13))
+        // Aucune plage, ou dernière plage finie le lendemain : rien à proposer.
+        #expect(WorkDayFormDraft.followingRange(after: [], usualEnd: day(27, hour: 17), on: day(27), calendar: calendar) == nil)
+        #expect(WorkDayFormDraft.followingRange(
+            after: [(start: day(27, hour: 22), end: day(27, hour: 30))],
+            usualEnd: day(27, hour: 17), on: day(27), calendar: calendar) == nil)
     }
 
     @Test("Session de nuit : rattachée au jour du début")

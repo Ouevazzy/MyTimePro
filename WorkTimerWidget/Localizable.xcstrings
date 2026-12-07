@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "fr",
   "strings" : {
+    "time.hoursMinutes" : {
+      "comment" : "Durée en heures et minutes (ex. 7h30). %1$lld = heures, %2$lld = minutes sur 2 chiffres. Utilisé par HoursFormatter dans le widget.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lldh%2$02lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lldh %2$02lldm"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld h %2$02lld min"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld h %2$02lld min"
+          }
+        }
+      }
+    },
     "timer.clockIn" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -287,6 +317,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht gestartet"
+          }
+        }
+      }
+    },
+    "widget.balance" : {
+      "comment" : "Widget : libellé du solde cumulé d'heures sup",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balance"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saldo"
           }
         }
       }

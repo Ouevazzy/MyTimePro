@@ -209,21 +209,12 @@ extension PDFService {
     
     /// Formate des heures en utilisant le paramètre du thème
     func formatHours(_ hours: Double, useDecimal: Bool) -> String {
-        if useDecimal {
-            return (hours).decimalText(2, locale: reportLocale) + " h"
-        } else {
-            return WorkTimeCalculations.formattedTimeInterval(hours * 3600)
-        }
+        HoursFormatter(useDecimalHours: useDecimal, locale: reportLocale).string(hours: hours)
     }
     
     /// Formate des secondes en utilisant le paramètre du thème
     func formatSeconds(_ seconds: Int, useDecimal: Bool) -> String {
-        if useDecimal {
-            let value = Double(seconds) / 3600.0
-            return (value).decimalText(2, locale: reportLocale) + " h"
-        } else {
-            return WorkTimeCalculations.formattedTimeInterval(Double(seconds))
-        }
+        HoursFormatter(useDecimalHours: useDecimal, locale: reportLocale).string(seconds: seconds)
     }
     
     // MARK: - Supporting Structs

@@ -8,6 +8,7 @@
 
 import SwiftUI
 import Charts
+import Accessibility
 
 // MARK: - Shared Palette
 
@@ -16,6 +17,82 @@ enum ChartPalette {
     /// Reprend `WorkDayType.color` : une seule palette dans toute l'app.
     static func color(for type: WorkDayType) -> Color {
         type.color
+    }
+}
+
+// MARK: - Accessibilité des graphiques
+
+/// Libellés VoiceOver partagés par les graphiques de solde (graphique mensuel et
+/// histogramme des statistiques). Le signe du solde est dit en toutes lettres :
+/// il n'est jamais porté par la seule couleur.
+enum ChartAccessibility {
+    /// « Surplus de 4 heures et 30 minutes », « Déficit de 2 heures », « Solde à l'équilibre ».
+    static func balancePhrase(hours: Double) -> String {
+        let minutes = HoursFormatter.roundedMinutes(hours: hours)
+        guard minutes != 0 else { return "charts.accessibility.balanced".localized }
+        let magnitude = HoursFormatter.spokenText(totalMinutes: abs(minutes))
+        return (minutes > 0 ? "charts.accessibility.surplus" : "charts.accessibility.deficit").localized(magnitude)
+    }
+
+    /// Valeur d'un mois : heures travaillées puis solde signé.
+    static func monthValue(totalHours: Double, balanceHours: Double) -> String {
+        "charts.accessibility.monthValue".localized(
+            WorkTimeCalculations.spokenHours(totalHours),
+            balancePhrase(hours: balanceHours)
+        )
+    }
+
+    /// Résumé du graphique : solde cumulé sur les mois affichés.
+    static func periodSummary(balanceHours: Double) -> String {
+        "charts.accessibility.periodBalance".localized(balancePhrase(hours: balanceHours))
+    }
+
+    /// Axe des heures, englobant toujours zéro (les soldes peuvent être négatifs).
+    static func hoursRange(_ values: [Double]) -> ClosedRange<Double> {
+        min(values.min() ?? 0, 0)...max(values.max() ?? 0, 0)
+    }
+}
+
+/// Description audio du graphique mensuel (Graphiques audio de VoiceOver) :
+/// une série pour les heures travaillées, une pour le solde signé.
+struct MonthlyChartDescriptor: AXChartDescriptorRepresentable {
+    let data: [MonthlyHoursData]
+    let selectedYear: Int
+
+    func makeChartDescriptor() -> AXChartDescriptor {
+        let xAxis = AXCategoricalDataAxisDescriptor(
+            title: "charts.axis.month".localized,
+            categoryOrder: data.map(\.monthName)
+        )
+        let yAxis = AXNumericDataAxisDescriptor(
+            title: "charts.axis.hours".localized,
+            range: ChartAccessibility.hoursRange(data.flatMap { [$0.totalHours, $0.overtime] }),
+            gridlinePositions: []
+        ) { value in
+            WorkTimeCalculations.spokenHours(value)
+        }
+        let totalSeries = AXDataSeriesDescriptor(
+            name: "charts.legend.total".localized,
+            isContinuous: false,
+            dataPoints: data.map {
+                AXDataPoint(x: $0.monthName, y: $0.totalHours, label: WorkTimeCalculations.spokenHours($0.totalHours))
+            }
+        )
+        let balanceSeries = AXDataSeriesDescriptor(
+            name: "charts.accessibility.balanceSeries".localized,
+            isContinuous: false,
+            dataPoints: data.map {
+                AXDataPoint(x: $0.monthName, y: $0.overtime, label: ChartAccessibility.balancePhrase(hours: $0.overtime))
+            }
+        )
+        return AXChartDescriptor(
+            title: "charts.accessibility.monthly".localized(String(selectedYear)),
+            summary: ChartAccessibility.periodSummary(balanceHours: data.reduce(0) { $0 + $1.overtime }),
+            xAxis: xAxis,
+            yAxis: yAxis,
+            additionalAxes: [],
+            series: [totalSeries, balanceSeries]
+        )
     }
 }
 
@@ -61,7 +138,7 @@ struct WeeklyChartView: View {
                     )
                     .cornerRadius(4)
                     .accessibilityLabel(item.weekLabel)
-                    .accessibilityValue(WorkTimeCalculations.formattedHoursRounded(item.totalHours))
+                    .accessibilityValue(WorkTimeCalculations.spokenHours(item.totalHours))
 
                     // Ligne de référence pour les heures standard
                     RuleMark(y: .value("settings.workTime.weeklyHours".localized, item.standardHours))
@@ -114,19 +191,25 @@ struct MonthlyChartView: View {
                         LinearGradient(colors: [.purple, .pink], startPoint: .bottom, endPoint: .top)
                     )
                     .cornerRadius(4)
+                    .position(by: .value("series", "total"))
+                    // Signe du solde au-dessus de la barre : lisible sans distinguer le vert du rouge.
+                    .annotation(position: .top, spacing: 2) {
+                        balanceSign(for: item.overtime)
+                    }
+                    // VoiceOver lit les heures travaillées et le solde signé du mois.
                     .accessibilityLabel(item.monthName)
-                    .accessibilityValue(WorkTimeCalculations.formattedHoursRounded(item.totalHours))
+                    .accessibilityValue(ChartAccessibility.monthValue(totalHours: item.totalHours, balanceHours: item.overtime))
 
-                    // Overtime / déficit en superposition : barre plus étroite, non empilée,
-                    // qui part de zéro devant la barre du total (le haut du total reste juste).
+                    // Solde du mois à côté du total, signé : un surplus monte, un déficit
+                    // descend sous zéro. Superposé au total, un déficit plus grand que les
+                    // heures travaillées faisait croire à des heures en plus.
                     // BarMark toujours émis (hauteur nulle si overtime == 0) pour éviter
                     // un _ConditionalContent dont la conformité à ChartContent exige iOS 27+.
                     BarMark(
                         x: .value("charts.axis.month".localized, item.monthName),
-                        y: .value("charts.axis.overtime".localized, animate ? abs(item.overtime) : 0),
-                        width: .ratio(0.4),
-                        stacking: .unstacked
+                        y: .value("charts.axis.overtime".localized, animate ? item.overtime : 0)
                     )
+                    .position(by: .value("series", "balance"))
                     .foregroundStyle(item.overtime >= 0 ? DS.Colors.positive : DS.Colors.negative)
                     .cornerRadius(4)
                     .accessibilityHidden(true)
@@ -136,13 +219,14 @@ struct MonthlyChartView: View {
                 }
                 .frame(height: chartHeight)
                 .accessibilityLabel("charts.accessibility.monthly".localized(String(selectedYear)))
+                .accessibilityChartDescriptor(MonthlyChartDescriptor(data: data, selectedYear: selectedYear))
                 .animation(reduceMotion ? nil : DS.Animation.progress, value: animate)
 
-                // Légende
+                // Légende : signe + / − en plus de la couleur.
                 HStack(spacing: 20) {
-                    legendItem(color: .purple, text: "charts.legend.total".localized)
-                    legendItem(color: DS.Colors.positive, text: "charts.legend.surplus".localized)
-                    legendItem(color: DS.Colors.negative, text: "charts.legend.deficit".localized)
+                    legendItem(color: .purple, symbol: "circle.fill", text: "charts.legend.total".localized)
+                    legendItem(color: DS.Colors.positive, symbol: "plus.circle.fill", text: "charts.legend.surplus".localized)
+                    legendItem(color: DS.Colors.negative, symbol: "minus.circle.fill", text: "charts.legend.deficit".localized)
                 }
                 .font(.caption)
             }
@@ -151,13 +235,26 @@ struct MonthlyChartView: View {
         .dsContentSurface(cornerRadius: DS.Radius.card)
     }
 
-    private func legendItem(color: Color, text: String) -> some View {
+    private func legendItem(color: Color, symbol: String, text: String) -> some View {
         HStack(spacing: 4) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
+            Image(systemName: symbol)
+                .imageScale(.small)
+                .foregroundStyle(color)
+                .accessibilityHidden(true)
             Text(text)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// « + » pour un surplus, « − » pour un déficit, rien si le solde arrondi est nul.
+    @ViewBuilder
+    private func balanceSign(for overtime: Double) -> some View {
+        let minutes = HoursFormatter.roundedMinutes(hours: overtime)
+        if minutes != 0 {
+            Image(systemName: minutes > 0 ? "plus" : "minus")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(minutes > 0 ? DS.Colors.positive : DS.Colors.negative)
+                .accessibilityHidden(true)
         }
     }
 }
@@ -186,7 +283,7 @@ struct DailyChartView: View {
                     .foregroundStyle(by: .value("workDay.type".localized, item.type.displayName))
                     .cornerRadius(2)
                     .accessibilityLabel(item.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    .accessibilityValue("\(item.type.displayName), \(WorkTimeCalculations.formattedHoursRounded(item.hours))")
+                    .accessibilityValue("\(item.type.displayName), \(WorkTimeCalculations.spokenHours(item.hours))")
                 }
                 .chartForegroundStyleScale(
                     domain: WorkDayType.allCases.map(\.displayName),
@@ -304,14 +401,16 @@ struct ChartsSummaryView: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 summaryCard(
                     title: "stats.totalHours".localized,
-                    value: summary.totalHours.decimalText(1) + "time.hours.short".localized,
+                    value: WorkTimeCalculations.formattedHoursRounded(summary.totalHours),
+                    spokenValue: WorkTimeCalculations.spokenHours(summary.totalHours),
                     icon: "clock.fill",
                     color: .blue
                 )
 
                 summaryCard(
                     title: "stats.overtimeHours".localized,
-                    value: formatOvertime(summary.overtimeSeconds),
+                    value: WorkTimeCalculations.formattedSignedSecondsRounded(summary.overtimeSeconds),
+                    spokenValue: WorkTimeCalculations.spokenSeconds(summary.overtimeSeconds),
                     icon: summary.overtimeSeconds >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill",
                     color: DS.Colors.balance(Double(summary.overtimeSeconds))
                 )
@@ -325,7 +424,8 @@ struct ChartsSummaryView: View {
 
                 summaryCard(
                     title: "charts.averagePerDay".localized,
-                    value: summary.averageHours.decimalText(1) + "time.hours.short".localized,
+                    value: WorkTimeCalculations.formattedHoursRounded(summary.averageHours),
+                    spokenValue: WorkTimeCalculations.spokenHours(summary.averageHours),
                     icon: "chart.line.uptrend.xyaxis",
                     color: .orange
                 )
@@ -335,7 +435,8 @@ struct ChartsSummaryView: View {
         .dsContentSurface(cornerRadius: DS.Radius.card)
     }
 
-    private func summaryCard(title: String, value: String, icon: String, color: Color) -> some View {
+    /// `spokenValue` : version longue lue par VoiceOver (« 8 heures et 30 minutes »).
+    private func summaryCard(title: String, value: String, spokenValue: String? = nil, icon: String, color: Color) -> some View {
         VStack(spacing: 8) {
             Image(systemName: icon)
                 .font(.title2)
@@ -352,13 +453,6 @@ struct ChartsSummaryView: View {
         .frame(maxWidth: .infinity)
         .padding()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(title): \(value)")
-    }
-
-    private func formatOvertime(_ seconds: Int) -> String {
-        let hours = abs(seconds) / 3600
-        let minutes = (abs(seconds) % 3600) / 60
-        let sign = seconds < 0 ? "-" : "+"
-        return String(format: "%@%d%@%02d", sign, hours, "time.hours.short".localized, minutes)
+        .accessibilityLabel("\(title): \(spokenValue ?? value)")
     }
 }

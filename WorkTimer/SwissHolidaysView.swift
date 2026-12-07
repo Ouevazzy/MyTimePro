@@ -57,23 +57,15 @@ struct SwissHolidayImporter {
                     note: day.holiday.localizedName
                 )
                 context.insert(entry)
-                StatsCache.shared.onWorkDayChanged(entry)
             }
-            _ = try WorkDay.reconcileDailyOvertime(in: context, for: days.map(\.date))
-            try context.save()
+            // Rapprochement, sauvegarde, stats, Siri, widget, montre et `.workDaysDidChange`.
+            try WorkDayRepository(modelContext: context).save(touching: days.map(\.date))
         } catch {
             context.rollback()
             throw error
         }
-        StatsCache.shared.invalidateAll()
-        SiriSummaryCacheService().refresh(using: context)
-        NotificationCenter.default.post(name: .swissHolidaysAdded, object: nil)
         return days.count
     }
-}
-
-extension Notification.Name {
-    static let swissHolidaysAdded = Notification.Name("swissHolidaysAdded")
 }
 
 extension UserSettings {

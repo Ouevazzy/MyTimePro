@@ -26,7 +26,11 @@ struct HomeTabView: View {
     @State private var showEntryCheckSheet = false
 
     // Stats en cache — calculées via FetchDescriptor, jamais itérées dans body
+    /// Année affichée jusqu'à aujourd'hui inclus (entrées futures ignorées) :
+    /// heures travaillées et variation du solde sur l'année seule.
     @State private var yearlyStats: (totalHours: Double, overtimeSeconds: Int) = (0, 0)
+    /// Soldes des entrées antérieures à l'année affichée (report des années précédentes).
+    @State private var overtimeBeforeYearSeconds = 0
     @State private var monthlyStats: (totalHours: Double, overtimeSeconds: Int) = (0, 0)
     @State private var weeklyStats: (totalHours: Double, overtimeSeconds: Int) = (0, 0)
     @State private var vacationStats: (used: Double, remaining: Double, carryIn: Double, annual: Double) = (0, 0, 0, 0)
@@ -90,6 +94,8 @@ struct HomeTabView: View {
             .padding(.horizontal)
             .padding(.top, DS.Spacing.sm)
             .padding(.bottom, DS.Spacing.xl)
+            // iPad : largeur de lecture limitée, contenu centré.
+            .dsReadableWidth()
         }
         .accessibilityIdentifier("home.content")
         .dsScreenBackground(.blue)
@@ -109,24 +115,32 @@ struct HomeTabView: View {
         .sheet(isPresented: $showEntryCheckSheet, onDismiss: loadStats) {
             NavigationStack { EntryCheckView() }
         }
-        .overlay(alignment: .topLeading) {
-            Color.clear
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-                .id(StatsCache.shared.lastUpdate)
+        // Saisie locale, suppression ou import iCloud : WorkDayRepository publie
+        // `.workDaysDidChange`. loadStats ne fait que lire, rien n'est republié.
+        .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
+            loadStats()
         }
-        .onChange(of: StatsCache.shared.lastUpdate) { _, _ in
+        // La date du solde de départ change les entrées comptées dans le report.
+        .onChange(of: settings.initialOvertimeDate) {
             loadStats()
         }
     }
 
     // MARK: - Hero & Cards
 
-    /// Carte héro : le solde d'heures supplémentaires de l'année, la donnée
-    /// la plus consultée, en très grand.
+    /// Solde cumulé à la fin de l'année affichée : solde de départ des réglages,
+    /// report des années précédentes et variation de l'année (voir OvertimeBalance).
+    /// Le solde de départ est lu ici pour que la carte suive aussitôt le réglage.
+    private var cumulativeOvertimeSeconds: Int {
+        settings.initialOvertimeSeconds + overtimeBeforeYearSeconds + yearlyStats.overtimeSeconds
+    }
+
+    /// Carte héro : le solde cumulé d'heures supplémentaires, la donnée la plus
+    /// consultée, en très grand. Il ne repart pas à zéro au 1er janvier.
     private var heroCard: some View {
-        let isPositive = yearlyStats.overtimeSeconds >= 0
-        let balanceColor = DS.Colors.balance(Double(yearlyStats.overtimeSeconds))
+        let balanceSeconds = cumulativeOvertimeSeconds
+        let isPositive = balanceSeconds >= 0
+        let balanceColor = DS.Colors.balance(Double(balanceSeconds))
 
         return VStack(spacing: DS.Spacing.xs) {
             Text(isPositive
@@ -136,26 +150,38 @@ struct HomeTabView: View {
                 .foregroundStyle(.primary)
 
             HStack(spacing: DS.Spacing.sm) {
-                Image(systemName: yearlyStats.overtimeSeconds == 0
+                Image(systemName: balanceSeconds == 0
                       ? "equal.circle"
                       : isPositive ? "arrow.up.circle.fill" : "arrow.down.circle.fill")
                     .font(.title2)
                     .foregroundStyle(balanceColor)
                     .accessibilityHidden(true)
-                Text(WorkTimeCalculations.formattedSecondsRounded(yearlyStats.overtimeSeconds))
+                Text(WorkTimeCalculations.formattedSecondsRounded(balanceSeconds))
                     .font(.system(size: heroFontSize, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .foregroundStyle(balanceColor)
                     .contentTransition(.numericText(countsDown: !isPositive))
+                    // Le titre indique déjà le sens ; VoiceOver lit la durée longue.
+                    .accessibilityLabel(WorkTimeCalculations.spokenSeconds(abs(balanceSeconds)))
             }
 
-            // Les heures de l'année vont ici : plus de carte « Année » en double en bas de l'écran.
-            Text("home.hero.yearWorked".localized(String(selectedYear), WorkTimeCalculations.formattedHoursRounded(yearlyStats.totalHours)))
+            // Variation du solde sur l'année seule et heures de l'année (plus de carte
+            // « Année » en double en bas de l'écran).
+            Text("home.hero.yearChange".localized(
+                String(selectedYear),
+                WorkTimeCalculations.formattedSignedSecondsRounded(yearlyStats.overtimeSeconds),
+                WorkTimeCalculations.formattedHoursRounded(yearlyStats.totalHours)
+            ))
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(DS.Colors.secondaryText)
+                .accessibilityLabel("home.hero.yearChange".localized(
+                    String(selectedYear),
+                    WorkTimeCalculations.spokenSignedSeconds(yearlyStats.overtimeSeconds),
+                    WorkTimeCalculations.spokenHours(yearlyStats.totalHours)
+                ))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, DS.Spacing.xl)
@@ -195,12 +221,23 @@ struct HomeTabView: View {
         let fetchStart = min(startOfYear, startOfMonth, startOfWeek)
         let fetchEnd = max(endOfYear, endOfMonth, endOfWeek)
         let days = fetchWorkDays(from: fetchStart, to: fetchEnd)
-        let newYearlyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: startOfYear, endDate: endOfYear)
+        // Année en cours : jusqu'à aujourd'hui inclus, les entrées futures ne comptent pas
+        // encore dans le solde. Années passées : jusqu'au 31 décembre.
+        let yearCountedEnd = OvertimeBalance.countedEnd(forYear: selectedYear, calendar: calendar) ?? endOfYear
+        let newYearlyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: startOfYear, endDate: yearCountedEnd)
+        // Report des années précédentes, compté depuis la date du solde de départ si elle est fixée.
+        let newOvertimeBeforeYear = (try? OvertimeBalance.carryInSeconds(
+            year: selectedYear,
+            balanceDate: settings.initialOvertimeDate,
+            in: modelContext,
+            calendar: calendar
+        )) ?? 0
         let newMonthlyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: startOfMonth, endDate: endOfMonth)
         let newWeeklyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: startOfWeek, endDate: endOfWeek)
 
         withAnimation(reduceMotion ? nil : DS.Animation.navigation) {
             yearlyStats = newYearlyStats
+            overtimeBeforeYearSeconds = newOvertimeBeforeYear
             monthlyStats = newMonthlyStats
             weeklyStats = newWeeklyStats
         }
@@ -485,18 +522,9 @@ private struct VacationSection: View {
         days.decimalText(1) + " " + "time.days.short".localized
     }
 
-    /// Convertit un nombre de jours en heures formatées
+    /// Convertit un nombre de jours en heures formatées (formateur partagé)
     private func formatDaysAsHours(_ days: Double) -> String {
-        let hours = days * UserSettings.shared.standardDailyHours
-        if UserSettings.shared.useDecimalHours {
-            return hours.decimalText(1) + "time.hours.short".localized
-        } else {
-            let totalMinutes = Int(round(hours * 60))
-            let h = abs(totalMinutes / 60)
-            let m = abs(totalMinutes % 60)
-            let sign = hours < 0 ? "-" : ""
-            return String(format: "%@%d%@%02d", sign, h, "time.hours.short".localized, m)
-        }
+        WorkTimeCalculations.formattedDaysAsHours(days)
     }
 }
 

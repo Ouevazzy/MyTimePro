@@ -32,6 +32,10 @@ final class UserSettings {
         // Nouvelles clés pour la gestion des vacances
         static let vacationStartDate = "vacationStartDate"
         static let initialVacationDays = "initialVacationDays"
+        /// Solde d'heures sup de départ (heures, peut être négatif).
+        static let initialOvertimeHours = "initialOvertimeHours"
+        /// Date du solde d'heures sup de départ (absente : avant la première entrée).
+        static let initialOvertimeDate = "initialOvertimeDate"
     }
     
     private struct PreviousContract: Codable {
@@ -151,6 +155,36 @@ final class UserSettings {
             iCloudStore?.set(initialVacationDays, forKey: Keys.initialVacationDays)
         }
     }
+
+    // MARK: - Solde d'heures supplémentaires
+    /// Solde d'heures sup reporté d'un ancien suivi ou de l'employeur (heures,
+    /// négatif si des heures restent à rattraper). Il s'ajoute aux soldes des
+    /// entrées pour former le solde cumulé (voir OvertimeBalance).
+    var initialOvertimeHours: Double {
+        didSet {
+            guard initialOvertimeHours != oldValue else { return }
+            iCloudStore?.set(initialOvertimeHours, forKey: Keys.initialOvertimeHours)
+        }
+    }
+
+    /// Jour auquel le solde de départ est arrêté (« Solde au… »), début du jour.
+    /// Seules les entrées des jours suivants s'y ajoutent. `nil` : solde à la veille
+    /// de la première entrée, toutes les entrées s'y ajoutent.
+    var initialOvertimeDate: Date? {
+        didSet {
+            guard initialOvertimeDate != oldValue else { return }
+            if let initialOvertimeDate {
+                iCloudStore?.set(initialOvertimeDate.timeIntervalSince1970, forKey: Keys.initialOvertimeDate)
+            } else {
+                iCloudStore?.removeObject(forKey: Keys.initialOvertimeDate)
+            }
+        }
+    }
+
+    /// Solde de départ en secondes, arrondi.
+    var initialOvertimeSeconds: Int {
+        OvertimeBalance.initialSeconds(hours: initialOvertimeHours)
+    }
     
     // MARK: - Préférences d'affichage
     var useDecimalHours: Bool {
@@ -229,6 +263,7 @@ final class UserSettings {
     private let defaultVacationDays: Int = 25
     private let defaultVacationStartDate: Date = Calendar.current.date(from: DateComponents(year: Calendar.current.component(.year, from: Date()), month: 1, day: 1)) ?? Date()
     private let defaultInitialVacationDays: Double = 0.0
+    private let defaultInitialOvertimeHours: Double = 0.0
 
     private var defaultStartTime: Date {
         Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: Date()) ?? Date()
@@ -249,6 +284,8 @@ final class UserSettings {
         self.annualVacationDays  = defaultVacationDays
         self.vacationStartDate   = defaultVacationStartDate
         self.initialVacationDays = defaultInitialVacationDays
+        self.initialOvertimeHours = defaultInitialOvertimeHours
+        self.initialOvertimeDate = nil
         self.useDecimalHours     = false
         self.hourlyRate          = 0.0
         self.showLiveTimer       = true
@@ -310,6 +347,18 @@ final class UserSettings {
         // Charger les jours de vacances initiaux
         if iCloudStore.object(forKey: Keys.initialVacationDays) != nil {
             self.initialVacationDays = iCloudStore.double(forKey: Keys.initialVacationDays)
+        }
+
+        // Charger le solde d'heures sup de départ
+        if iCloudStore.object(forKey: Keys.initialOvertimeHours) != nil {
+            let value = iCloudStore.double(forKey: Keys.initialOvertimeHours)
+            self.initialOvertimeHours = value.isFinite ? value : defaultInitialOvertimeHours
+        }
+        if iCloudStore.object(forKey: Keys.initialOvertimeDate) != nil {
+            let timeInterval = iCloudStore.double(forKey: Keys.initialOvertimeDate)
+            self.initialOvertimeDate = timeInterval.isFinite ? Date(timeIntervalSince1970: timeInterval) : nil
+        } else {
+            self.initialOvertimeDate = nil
         }
         
         self.useDecimalHours = iCloudStore.bool(forKey: Keys.useDecimalHours)
@@ -430,6 +479,8 @@ final class UserSettings {
         annualVacationDays = defaultVacationDays
         vacationStartDate = defaultVacationStartDate
         initialVacationDays = defaultInitialVacationDays
+        initialOvertimeHours = defaultInitialOvertimeHours
+        initialOvertimeDate = nil
         useDecimalHours = false
         hourlyRate = 0.0
         showLiveTimer = true
@@ -465,15 +516,9 @@ final class UserSettings {
             .precision(.fractionLength(0...2)))
     }
 
+    /// Heures selon le réglage d'affichage, via le formateur partagé
+    /// (arrondi à la minute, « 7.50 h » ou « 7h30 »).
     func formatHours(_ hours: Double) -> String {
-        if useDecimalHours {
-            return (hours).decimalText(2)
-        } else {
-            // Arrondi à la minute avant découpage (évite « 2h02 » pour 123 min exactes).
-            let totalMinutes = Int((hours * 60).rounded())
-            let h = totalMinutes / 60
-            let m = totalMinutes % 60
-            return String(format: "%dh%02d", h, m)
-        }
+        HoursFormatter(useDecimalHours: useDecimalHours).string(hours: hours)
     }
 }
