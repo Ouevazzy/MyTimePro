@@ -228,13 +228,25 @@ struct SiriShortcutsTests {
         let context = container.mainContext
         let departure = makeDate(year: 2026, month: 5, day: 18, hour: 17, minute: 30)
 
+        // Sans arrivée, le début vient de la dernière arrivée enregistrée : elle est
+        // partagée avec l'app (et les tests d'interface), donc fixée ici.
+        let settings = UserSettings.shared
+        let savedStart = settings.lastStartTime
+        let savedBreak = settings.lastBreakDuration
+        defer {
+            settings.lastStartTime = savedStart
+            settings.lastBreakDuration = savedBreak
+        }
+        settings.lastStartTime = makeDate(year: 2026, month: 5, day: 18, hour: 8, minute: 0)
+        settings.lastBreakDuration = 3600
+
         try SiriActionProcessor(modelContext: context, calendar: calendar).process(.updateEntry(departureTime: departure))
 
         let workDay = try #require(try context.fetch(FetchDescriptor<WorkDay>()).first)
         #expect(calendar.isDate(workDay.date, inSameDayAs: departure))
         #expect(workDay.type == .work)
         #expect(workDay.endTime == departure)
-        #expect(workDay.totalHours > 0)
+        #expect(abs(workDay.totalHours - 8.5) < 0.01)
     }
 
     @Test("L'action ajout rapide crée le type demandé")
