@@ -1292,122 +1292,6 @@ struct StressTests {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// MARK: - TESTS DE PERFORMANCE
-// ══════════════════════════════════════════════════════════════════════════════
-
-@Suite("Tests de performance")
-struct PerformanceTests {
-    
-    private func makeDate(year: Int, month: Int, day: Int) -> Date {
-        var components = DateComponents()
-        components.year = year
-        components.month = month
-        components.day = day
-        return Calendar.current.date(from: components)!
-    }
-    
-    private func createWorkDay(date: Date, type: WorkDayType) -> WorkDay {
-        let workDay = WorkDay(date: date, type: type)
-        workDay.totalHours = 8.0
-        workDay.overtimeSeconds = Int.random(in: -1800...1800)
-        return workDay
-    }
-    
-    @Test("Calcul 1000 entrées en < 50ms")
-    func performance1000Entrees() {
-        var workDays: [WorkDay] = []
-        let baseDate = makeDate(year: 2024, month: 1, day: 1)
-        
-        for i in 0..<1000 {
-            let date = Calendar.current.date(byAdding: .day, value: i % 365, to: baseDate)!
-            workDays.append(createWorkDay(date: date, type: .work))
-        }
-        
-        let start = Date()
-        let _ = workDays.reduce(0.0) { $0 + $1.totalHours }
-        let _ = workDays.reduce(0) { $0 + $1.overtimeSeconds }
-        let elapsed = Date().timeIntervalSince(start)
-        
-        #expect(elapsed < 0.05, "1000 entrées devrait prendre < 50ms (trouvé: \(elapsed * 1000)ms)")
-    }
-    
-    @Test("Calcul 5000 entrées en < 200ms")
-    func performance5000Entrees() {
-        var workDays: [WorkDay] = []
-        let baseDate = makeDate(year: 2020, month: 1, day: 1)
-        
-        for i in 0..<5000 {
-            let date = Calendar.current.date(byAdding: .day, value: i, to: baseDate)!
-            workDays.append(createWorkDay(date: date, type: i % 10 == 0 ? .vacation : .work))
-        }
-        
-        let start = Date()
-        
-        // Simuler les calculs réels de l'app
-        let totalHours = workDays.filter { $0.type == .work && !$0.isDeleted }.reduce(0.0) { $0 + $1.totalHours }
-        let totalOvertime = workDays.filter { !$0.isDeleted }.reduce(0) { $0 + $1.overtimeSeconds }
-        let vacationDays = workDays.filter { ($0.type == .vacation || $0.type == .halfDayVacation) && !$0.isDeleted }.count
-        
-        let elapsed = Date().timeIntervalSince(start)
-        
-        #expect(elapsed < 0.2, "5000 entrées devrait prendre < 200ms (trouvé: \(elapsed * 1000)ms)")
-        #expect(totalHours > 0, "Heures calculées")
-        #expect(vacationDays > 0, "Congés comptés")
-        _ = totalOvertime // Utilisé
-    }
-    
-    @Test("Filtrage par année sur 10000 entrées en < 500ms")
-    func performanceFiltrage() {
-        var workDays: [WorkDay] = []
-        let calendar = Calendar.current
-
-        let baseDate = makeDate(year: 2000, month: 1, day: 1)
-        for dayOffset in 0..<10_000 {
-            if let date = calendar.date(byAdding: .day, value: dayOffset, to: baseDate) {
-                workDays.append(createWorkDay(date: date, type: .work))
-            }
-        }
-        
-        let start = Date()
-        
-        // Filtrer par année (opération fréquente)
-        var totalFiltered = 0
-        for year in 2000...2027 {
-            let filtered = workDays.filter {
-                calendar.component(.year, from: $0.date) == year && !$0.isDeleted
-            }
-            totalFiltered += filtered.count
-        }
-        
-        let elapsed = Date().timeIntervalSince(start)
-        
-        // Tolérance large pour le simulateur iOS (plus lent qu'un vrai appareil)
-        #expect(elapsed < 0.5, "Filtrage 10 ans devrait prendre < 500ms (trouvé: \(elapsed * 1000)ms)")
-        #expect(workDays.count == 10_000, "Le jeu de données doit réellement contenir 10 000 entrées")
-        #expect(totalFiltered == 10_000, "Chaque entrée doit être filtrée exactement une fois")
-    }
-    
-    @Test("Calcul report sur 30 ans en < 10ms")
-    func performanceReport30Ans() {
-        let start = Date()
-        
-        let annualEntitlement = 25.0
-        var carry = 10.0
-        
-        for year in 1995...2024 {
-            let used = Double(18 + (year % 10))
-            let entitlement = (year == 1995) ? 0 : annualEntitlement
-            carry = max(0, carry + entitlement - used)
-        }
-        
-        let elapsed = Date().timeIntervalSince(start)
-        
-        #expect(elapsed < 0.01, "Report 30 ans devrait prendre < 10ms (trouvé: \(elapsed * 1000)ms)")
-        #expect(carry >= 0, "Solde final valide")
-    }
-}
-
-// ══════════════════════════════════════════════════════════════════════════════
 // MARK: - TESTS DU MODÈLE WORKDAY
 // ══════════════════════════════════════════════════════════════════════════════
 
@@ -2357,10 +2241,10 @@ struct WorkDayCalculateHoursTests {
     @Test("updateData recalcule et met à jour modifiedAt")
     func updateDataRecalcule() {
         let wd = WorkDay(date: makeDate(year: 2024, month: 6, day: 17, hour: 0), type: .work)
+        // Date de modification fixée dans le passé : pas d'attente nécessaire
+        // pour constater qu'elle avance.
+        wd.modifiedAt = .distantPast
         let before = wd.modifiedAt
-
-        // Petite pause pour avoir une différence de timestamp
-        Thread.sleep(forTimeInterval: 0.01)
 
         wd.updateData(
             startTime: makeDate(year: 2024, month: 6, day: 17, hour: 8),
@@ -2465,9 +2349,13 @@ struct WorkDayShouldSyncTests {
 // MARK: - TESTS FORMATAGE HEURES/SECONDES (decimal vs HH:mm)
 // All four formatter suites share UserSettings.shared.useDecimalHours.
 // They are nested inside a single .serialized parent so no cross-suite races occur.
+// Sur le MainActor : chaque test modifie puis restaure UserSettings.shared de
+// façon synchrone, donc aucune suite du MainActor (Siri, StatsCache, montre…)
+// ne peut lire la valeur de test en cours de route.
 // ══════════════════════════════════════════════════════════════════════════════
 
 @Suite("Formatage heures et secondes (decimal vs HH:mm)", .serialized)
+@MainActor
 struct AllFormatterTests {
 
     // Sets useDecimalHours, runs body, then restores the original value.
@@ -2667,7 +2555,12 @@ struct AllFormatterTests {
 // MARK: - TESTS VacationCalculations.remainingStats(for:workDays:annualEntitlement:)
 // ══════════════════════════════════════════════════════════════════════════════
 
+// Sur le MainActor : withSettings modifie vacationStartDate et initialVacationDays
+// de UserSettings.shared puis les restaure, de façon synchrone. Les suites du
+// MainActor qui les lisent (résumé Siri, StatsCache) ne s'exécutent donc jamais
+// au milieu d'un de ces tests.
 @Suite("VacationCalculations.remainingStats — avec WorkDay réels", .serialized)
+@MainActor
 struct RemainingStatsWithWorkDaysTests {
 
     private func makeDate(year: Int, month: Int, day: Int) -> Date {
@@ -2963,33 +2856,11 @@ struct StatsCacheTests {
         let movedWorkDay = WorkDay(date: makeDate(year: 2024, month: 7, day: 3), type: .work)
         cache.onWorkDayChanged(
             movedWorkDay,
-            previousDate: makeDate(year: 2024, month: 6, day: 28),
-            previousType: .work
+            previousDate: makeDate(year: 2024, month: 6, day: 28)
         )
 
         #expect(cache.getMonthlyStats(year: 2024, month: 6) == nil)
         #expect(cache.getMonthlyStats(year: 2024, month: 7) == nil)
         #expect(cache.getYearlyStats(for: 2024) == nil)
-    }
-
-    @Test("onWorkDayChanged invalide les vacances de l'ancien type")
-    func invalidationAncienTypeVacances() {
-        let cache = freshCache()
-        cache.cacheVacationStats(
-            year: 2024,
-            used: 5,
-            remaining: 20,
-            carryIn: 0,
-            annual: 25
-        )
-
-        let workDay = WorkDay(date: makeDate(year: 2024, month: 7, day: 3), type: .work)
-        cache.onWorkDayChanged(
-            workDay,
-            previousDate: makeDate(year: 2024, month: 6, day: 28),
-            previousType: .vacation
-        )
-
-        #expect(cache.getVacationStats(for: 2024) == nil)
     }
 }

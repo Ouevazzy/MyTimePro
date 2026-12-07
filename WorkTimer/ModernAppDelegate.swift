@@ -2,6 +2,7 @@ import UIKit
 import CloudKit
 import BackgroundTasks
 import SwiftData
+import UserNotifications
 import os.log
 
 /// Garantit que BGTaskScheduler ne reçoit qu'une seule complétion, même si
@@ -38,7 +39,6 @@ private final class BackgroundActivity {
 
 class ModernAppDelegate: NSObject, UIApplicationDelegate {
 
-    private static let syncTaskID = "com.mytiempo.sync"
     private static let cleanupTaskID = "com.mytiempo.cleanup"
     static var cloudBackgroundServicesEnabled: Bool {
         #if DEBUG
@@ -50,6 +50,7 @@ class ModernAppDelegate: NSObject, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey : Any]? = nil) -> Bool {
         registerBackgroundTasks()
+        setupLocalNotifications()
         setupPushNotifications()
         checkFirstInstall()
         startWatchConnectivity()
@@ -69,18 +70,8 @@ class ModernAppDelegate: NSObject, UIApplicationDelegate {
 
     // MARK: - Background Tasks
 
+    /// SwiftData synchronise lui-même avec CloudKit : plus de tâche de fond « sync ».
     private func registerBackgroundTasks() {
-        let syncRegistered = BGTaskScheduler.shared.register(
-            forTaskWithIdentifier: Self.syncTaskID,
-            using: nil
-        ) { [weak self] task in
-            guard let processingTask = task as? BGProcessingTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            self?.handleSyncTask(task: processingTask)
-        }
-
         let cleanupRegistered = BGTaskScheduler.shared.register(
             forTaskWithIdentifier: Self.cleanupTaskID,
             using: nil
@@ -93,28 +84,13 @@ class ModernAppDelegate: NSObject, UIApplicationDelegate {
         }
 
         AppLogger.info(
-            "Background tasks registered sync=\(syncRegistered) cleanup=\(cleanupRegistered)",
+            "Background tasks registered cleanup=\(cleanupRegistered)",
             category: AppLogger.general
         )
     }
 
     func scheduleBackgroundTasks() {
         scheduleCleanupTask()
-
-        guard Self.cloudBackgroundServicesEnabled else {
-            AppLogger.debug("Background CloudKit sync disabled in DEBUG", category: AppLogger.cloudKit)
-            return
-        }
-
-        scheduleSyncTask()
-    }
-
-    private func scheduleSyncTask() {
-        let syncRequest = BGProcessingTaskRequest(identifier: Self.syncTaskID)
-        syncRequest.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
-        syncRequest.requiresNetworkConnectivity = true
-
-        submit(syncRequest, name: "sync", category: AppLogger.cloudKit)
     }
 
     /// La demande est asynchrone : on demande à iOS de ne pas suspendre l'app avant sa fin.
@@ -140,34 +116,6 @@ class ModernAppDelegate: NSObject, UIApplicationDelegate {
         submit(cleanupRequest, name: "cleanup", category: AppLogger.data)
     }
 
-    private func handleSyncTask(task: BGProcessingTask) {
-        guard Self.cloudBackgroundServicesEnabled else {
-            task.setTaskCompleted(success: true)
-            AppLogger.debug("Background CloudKit sync skipped in DEBUG", category: AppLogger.cloudKit)
-            return
-        }
-
-        let finisher = BackgroundTaskFinisher()
-        let syncTask = Task {
-            do {
-                try await ModernCloudService.shared.sendChanges()
-                guard finisher.finish(task, success: true) else { return }
-                AppLogger.info("Background sync completed", category: AppLogger.cloudKit)
-                scheduleSyncTask()
-            } catch {
-                guard finisher.finish(task, success: false) else { return }
-                AppLogger.error("Background sync failed", category: AppLogger.cloudKit, error: error)
-                scheduleSyncTask()
-            }
-        }
-
-        task.expirationHandler = { [weak self] in
-            syncTask.cancel()
-            guard finisher.finish(task, success: false) else { return }
-            self?.scheduleSyncTask()
-        }
-    }
-
     private func handleCleanupTask(task: BGProcessingTask) {
         let finisher = BackgroundTaskFinisher()
         let cleanupTask = Task {
@@ -191,6 +139,13 @@ class ModernAppDelegate: NSObject, UIApplicationDelegate {
     }
 
     // MARK: - Setup
+
+    /// Délégué et catégories des rappels, avant la fin du lancement : une action
+    /// touchée dans une notification peut lancer l'app en arrière-plan.
+    private func setupLocalNotifications() {
+        UNUserNotificationCenter.current().delegate = self
+        ReminderNotificationAction.registerCategories()
+    }
 
     private func setupPushNotifications() {
         guard Self.cloudBackgroundServicesEnabled else {
@@ -225,26 +180,26 @@ class ModernAppDelegate: NSObject, UIApplicationDelegate {
         AppLogger.error("Failed to register for remote notifications", category: AppLogger.general, error: error)
     }
 
+    /// Les push CloudKit sont traités par SwiftData lui-même : l'app n'a
+    /// aucun abonnement propre à gérer ici.
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable : Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        guard Self.cloudBackgroundServicesEnabled else {
-            completionHandler(.noData)
-            return
-        }
+        completionHandler(.noData)
+    }
+}
 
-        let notification = CKNotification(fromRemoteNotificationDictionary: userInfo)
+// MARK: - Notifications locales
 
-        if notification?.subscriptionID == "sync-changes" {
-            Task {
-                do {
-                    try await ModernCloudService.shared.sendChanges()
-                    completionHandler(.newData)
-                } catch {
-                    AppLogger.error("Remote notification sync failed", category: AppLogger.cloudKit, error: error)
-                    completionHandler(.failed)
-                }
-            }
-        } else {
-            completionHandler(.noData)
-        }
+extension ModernAppDelegate: UNUserNotificationCenterDelegate {
+    /// Boutons « Pointer l'arrivée » et « Pointer le départ » des rappels : même
+    /// chemin que le widget Chrono (`TimerIntentHandler`). Les actions n'ont pas
+    /// l'option `.foreground` : l'app est réveillée en arrière-plan, sans s'ouvrir.
+    /// Un simple toucher sur la notification ouvre l'app, comme avant.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let actionIdentifier = response.actionIdentifier
+        let sessionStart = ReminderNotificationAction.sessionStart(from: response.notification.request.content.userInfo)
+        await ReminderNotificationAction.handle(actionIdentifier: actionIdentifier, sessionStart: sessionStart)
     }
 }

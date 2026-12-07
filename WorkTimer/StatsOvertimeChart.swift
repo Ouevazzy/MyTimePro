@@ -17,6 +17,9 @@ struct StatsOvertimeChart: View, Equatable {
 
     let points: [Point]
     var onShowAllCharts: (() -> Void)?
+    /// Hauteur du graphique : suit la taille du texte (160 pt par défaut), pour que
+    /// les libellés d'axe ne se serrent pas en grande taille.
+    @ScaledMetric(relativeTo: .body) private var chartHeight: CGFloat = 160
 
     static func == (lhs: StatsOvertimeChart, rhs: StatsOvertimeChart) -> Bool {
         lhs.points == rhs.points
@@ -55,16 +58,19 @@ struct StatsOvertimeChart: View, Equatable {
                 }
             }
 
-            Chart(points) { point in
-                BarMark(
-                    x: .value("charts.axis.month".localized, point.monthStart, unit: .month),
-                    y: .value("stats.overtimeHours".localized, point.overtimeHours)
-                )
-                .foregroundStyle(point.overtimeHours >= 0 ? DS.Colors.positive : DS.Colors.negative)
-                .cornerRadius(3)
-                .accessibilityLabel(point.monthStart.formatted(.dateTime.month(.wide)))
-                .accessibilityValue(ChartAccessibility.balancePhrase(hours: point.overtimeHours))
+            Chart {
+                ForEach(points) { point in
+                    BarMark(
+                        x: .value("charts.axis.month".localized, point.monthStart, unit: .month),
+                        y: .value("stats.overtimeHours".localized, point.overtimeHours)
+                    )
+                    .foregroundStyle(point.overtimeHours >= 0 ? DS.Colors.positive : DS.Colors.negative)
+                    .cornerRadius(3)
+                    .accessibilityLabel(point.monthStart.formatted(.dateTime.month(.wide)))
+                    .accessibilityValue(ChartAccessibility.balancePhrase(hours: point.overtimeHours))
+                }
 
+                // Ligne zéro unique, hors de la boucle des mois, ignorée par VoiceOver.
                 RuleMark(y: .value("", 0))
                     .foregroundStyle(Color.secondary.opacity(0.4))
                     .lineStyle(StrokeStyle(lineWidth: 1))
@@ -85,7 +91,7 @@ struct StatsOvertimeChart: View, Equatable {
                     }
                 }
             }
-            .frame(height: 160)
+            .frame(height: chartHeight)
             .accessibilityChartDescriptor(Descriptor(points: points))
             .accessibilityIdentifier("stats.overtimeChart")
         }

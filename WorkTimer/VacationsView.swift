@@ -145,9 +145,6 @@ struct VacationsView: View {
             }
             .navigationTitle("navigation.vacations".localized)
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                Analytics.shared.logScreenView("vacations")
-            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("action.close".localized) {
@@ -277,7 +274,8 @@ struct VacationsView: View {
                         title: "vacation.used".localized,
                         value: formatDaysValue(yearlyStats.totalDays),
                         icon: "checkmark.circle",
-                        color: Color.green,
+                        // Même règle que l'accueil : pris en orange congés, reste selon son signe.
+                        color: DS.Colors.vacation,
                         hoursValue: formatDaysAsHours(yearlyStats.totalDays)
                     )
 
@@ -285,7 +283,8 @@ struct VacationsView: View {
                         title: "vacation.remaining".localized,
                         value: formatDaysValue(yearlyStats.remainingDays),
                         icon: "calendar.badge.clock",
-                        color: yearlyStats.remainingDays > 0 ? Color.orange : Color.red,
+                        // Reste nul : gris plutôt que .primary, l'icône blanche resterait invisible en mode sombre.
+                        color: yearlyStats.remainingDays == 0 ? Color.gray : DS.Colors.balance(yearlyStats.remainingDays),
                         hoursValue: formatDaysAsHours(yearlyStats.remainingDays)
                     )
                 }

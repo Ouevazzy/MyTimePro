@@ -42,6 +42,7 @@ struct TimerWidgetView: View {
             HStack {
                 Image(systemName: "timer")
                     .foregroundStyle(.blue)
+                    .widgetAccentable()
                 Text("timer.title")
                     .font(.caption)
                     .fontWeight(.semibold)
@@ -55,6 +56,7 @@ struct TimerWidgetView: View {
                 .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
+                .widgetAccentable()
 
             Text(statusKey)
                 .font(.caption2)

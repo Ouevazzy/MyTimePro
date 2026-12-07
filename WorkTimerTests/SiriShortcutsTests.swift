@@ -53,11 +53,20 @@ struct SiriShortcutsTests {
 
     @Test("Les descriptions App Intent évitent le mot refusé par App Store Connect")
     func appIntentDescriptionsAvoidRejectedAssistantName() throws {
-        let sourceURL = URL(fileURLWithPath: #filePath)
+        let sourceFolder = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("WorkTimer/SiriShortcuts.swift")
-        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+            .appendingPathComponent("WorkTimer")
+        // Les intentions sont réparties par groupe (chrono, résumés, ajout rapide, navigation).
+        let intentFiles = [
+            "SiriTimerIntents.swift",
+            "SiriSummaryIntents.swift",
+            "SiriQuickAddIntent.swift",
+            "SiriNavigationIntents.swift"
+        ]
+        let source = try intentFiles
+            .map { try String(contentsOf: sourceFolder.appendingPathComponent($0), encoding: .utf8) }
+            .joined(separator: "\n")
         let descriptionLines = source
             .split(separator: "\n")
             .filter { $0.contains("IntentDescription(") }
@@ -117,6 +126,33 @@ struct SiriShortcutsTests {
 
         #expect(selectedDate.timeIntervalSince1970 == date.timeIntervalSince1970)
         #expect(!UserDefaults.standard.bool(forKey: "siri_should_open_calendar_date"))
+    }
+
+    @Test("Les commandes Siri en attente gardent leurs clés d'origine")
+    func pendingSiriActionKeysAreUnchanged() {
+        // Clés déjà écrites par les versions précédentes : elles ne doivent pas changer.
+        let keys = PendingSiriAction.allCases.map { "\($0.flagKey)|\($0.valueKey)" }
+        #expect(keys == [
+            "siri_should_start_timer|siri_timer_start_time",
+            "siri_should_stop_timer|siri_timer_stop_time",
+            "siri_should_quick_add|siri_quick_add_type",
+            "siri_should_open_destination|siri_open_destination",
+            "siri_should_open_calendar_date|siri_open_calendar_date"
+        ])
+    }
+
+    @Test("Une commande déposée n'est consommée qu'une fois")
+    func pendingSiriActionIsConsumedOnce() throws {
+        let suiteName = "SiriShortcutsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        PendingSiriAction.stopTimer.record(1_000.0, in: defaults)
+
+        #expect(defaults.double(forKey: PendingSiriAction.stopTimer.valueKey) == 1_000)
+        #expect(!PendingSiriAction.startTimer.consume(in: defaults))
+        #expect(PendingSiriAction.stopTimer.consume(in: defaults))
+        #expect(!PendingSiriAction.stopTimer.consume(in: defaults))
     }
 
     @Test("Les presets de date Siri calculent le bon jour")

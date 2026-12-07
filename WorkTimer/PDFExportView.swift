@@ -13,9 +13,9 @@ struct PDFExportView: View {
     // Environnement et état
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
-    // ✅ Plus de @Query global : la base complète n'est chargée qu'au moment
-    // de la génération (le @Query observait tous les WorkDay et ré-évaluait
-    // la vue à chaque frappe dans le champ entreprise).
+    // ✅ Plus de @Query global : les journées ne sont lues qu'au moment
+    // de la génération, limitées à la période et aux congés (le @Query
+    // observait tous les WorkDay et ré-évaluait la vue à chaque frappe).
 
     @State private var isGenerating = false
     @State private var generatedDocumentData: Data?
@@ -125,42 +125,32 @@ struct PDFExportView: View {
                             }
                     }
                     
-                    // Génération
+                    // Génération : bouton système (Liquid Glass), états pressé et
+                    // désactivé gérés par le style.
                     Section {
-                        Button(action: {
+                        Button {
                             focusedField = nil
                             Haptic.impact(.medium)
                             generateDocument()
-                        }) {
-                            HStack(spacing: 12) {
-                                Spacer()
+                        } label: {
+                            HStack(spacing: DS.Spacing.md) {
                                 if isGenerating {
                                     ProgressView()
-                                        .tint(.white)
                                 } else {
                                     Image(systemName: generatedDocumentData == nil ? "doc.badge.plus" : "arrow.clockwise")
-                                        .font(.system(size: 16, weight: .semibold))
                                 }
                                 Text(generatedDocumentData == nil ? "export.generate.button".localized : "export.regenerate.button".localized)
-                                    .fontWeight(.semibold)
-                                Spacer()
                             }
-                            .foregroundStyle(.white)
-                            .padding(.vertical, 14)
-                            .background(
-                                LinearGradient(
-                                    colors: isGenerating ? [.gray, .gray.opacity(0.8)] : [.green, .green.opacity(0.8)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                ),
-                                in: RoundedRectangle(cornerRadius: DS.Radius.medium)
-                            )
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
                         }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.large)
+                        .tint(.green)
                         .disabled(isGenerating)
                         .accessibilityIdentifier("export.generate")
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
-                        .buttonStyle(.plain)
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
@@ -216,25 +206,13 @@ struct PDFExportView: View {
                         
                         if let shareURL {
                             ShareLink(item: shareURL) {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "square.and.arrow.up")
-                                    Text("export.share.button".localized)
-                                }
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 32)
-                                .padding(.vertical, 14)
-                                .background(
-                                    LinearGradient(
-                                        colors: [.green, .mint],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    ),
-                                    in: RoundedRectangle(cornerRadius: DS.Radius.medium)
-                                )
-                                .shadow(color: .green.opacity(0.15), radius: 4, x: 0, y: 2)
+                                Label("export.share.button".localized, systemImage: "square.and.arrow.up")
+                                    .fontWeight(.semibold)
+                                    .padding(.horizontal, DS.Spacing.lg)
                             }
-                            .buttonStyle(.pressable)
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.large)
+                            .tint(.green)
                         }
                     }
                     .padding()
@@ -265,6 +243,7 @@ struct PDFExportView: View {
                     }
                 }
             }
+            .onAppear(perform: openOnUsefulMonth)
             .onDisappear {
                 resetGeneratedDocument()
             }
@@ -284,6 +263,20 @@ struct PDFExportView: View {
         return Array((currentYear - 5)...currentYear)
     }
     
+    /// Export mensuel resté sur le mois en cours : jusqu'au 10, on s'ouvre sur
+    /// le mois précédent, en général celui qu'on envoie. Un mois choisi à la
+    /// main lors d'une ouverture précédente est gardé.
+    private func openOnUsefulMonth() {
+        guard type == .monthly else { return }
+        let calendar = Calendar.current
+        let now = Date()
+        guard selectedYear == calendar.component(.year, from: now),
+              selectedMonth == calendar.component(.month, from: now) else { return }
+        let date = Timesheet.openingDate(for: .month, now: now, currentPeriodIsEmpty: false, calendar: calendar)
+        selectedYear = calendar.component(.year, from: date)
+        selectedMonth = calendar.component(.month, from: date)
+    }
+
     // Générer document (PDF ou CSV)
     // ✅ Fetch + rendu délégués à ExportDataActor (arrière-plan) : l'UI ne gèle
     // plus pendant la génération d'un rapport annuel avec graphiques.
@@ -296,6 +289,9 @@ struct PDFExportView: View {
         let company = userCompany
         let charts = includeCharts
         let decimalHours = useDecimalHoursForExport
+        // Réglages copiés ici, sur le fil principal : l'acteur ne lit pas
+        // UserSettings, qu'iCloud peut modifier pendant le rendu.
+        let vacationSettings = VacationSettingsSnapshot.current()
 
         Task {
             // Générer PDF
@@ -305,7 +301,8 @@ struct PDFExportView: View {
                     annual: isAnnual,
                     companyName: company,
                     includeCharts: charts,
-                    useDecimalHours: decimalHours
+                    useDecimalHours: decimalHours,
+                    vacationSettings: vacationSettings
                 ) {
                     finishGeneratedDocument(data)
                 } else {
@@ -429,26 +426,54 @@ actor ExportDataActor {
         annual: Bool,
         companyName: String,
         includeCharts: Bool,
-        useDecimalHours: Bool
+        useDecimalHours: Bool,
+        vacationSettings: VacationSettingsSnapshot
     ) -> Data? {
-        // Base complète (hors supprimés) : nécessaire au calcul multi-année
-        // du report des vacances. PDFService filtre ensuite par période.
+        let calendar = Calendar.current
+        guard let period = calendar.dateInterval(of: annual ? .year : .month, for: date) else { return nil }
+        let start = period.start, end = period.end
+
+        // Journées de la période exportée seulement.
         let descriptor = FetchDescriptor<WorkDay>(
-            predicate: #Predicate<WorkDay> { !$0.isDeleted },
+            predicate: #Predicate<WorkDay> {
+                $0.date >= start && $0.date < end && !$0.isDeleted
+            },
             sortBy: [SortDescriptor(\.date)]
         )
         guard let workDays = try? modelContext.fetch(descriptor) else { return nil }
 
-        var theme = PDFService.PDFTheme()
-        theme.companyName = companyName
-        theme.includeSummaryCharts = includeCharts
-        theme.useDecimalHours = useDecimalHours
+        // Report des congés : seulement les congés, depuis l'année de début
+        // jusqu'à la fin de l'année exportée, sans notes ni horaires.
+        let year = calendar.component(.year, from: date)
+        let historyStart = calendar.date(from: DateComponents(year: min(vacationSettings.startYear, year))) ?? .distantPast
+        let historyEnd = calendar.date(from: DateComponents(year: year + 1)) ?? .distantFuture
+        let vacation = WorkDayType.vacation.rawValue
+        let halfDayVacation = WorkDayType.halfDayVacation.rawValue
+        var vacationDescriptor = FetchDescriptor<WorkDay>(
+            predicate: #Predicate<WorkDay> { day in
+                day.date >= historyStart &&
+                day.date < historyEnd &&
+                !day.isDeleted &&
+                (day.typeRawValue == vacation || day.typeRawValue == halfDayVacation)
+            }
+        )
+        vacationDescriptor.propertiesToFetch = [\.date, \.typeRawValue, \.isDeleted]
+        guard let vacationHistory = try? modelContext.fetch(vacationDescriptor) else { return nil }
+
+        // Initialiseur membre à membre : aucun réglage par défaut lu dans UserSettings.
+        let theme = PDFService.PDFTheme(
+            companyName: companyName,
+            includeSummaryCharts: includeCharts,
+            useDecimalHours: useDecimalHours,
+            vacationSettings: vacationSettings
+        )
 
         return PDFService.shared.generateReport(
             for: date,
             workDays: workDays,
             annual: annual,
-            theme: theme
+            theme: theme,
+            vacationHistory: vacationHistory
         )
     }
 

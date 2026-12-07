@@ -70,6 +70,9 @@ struct ImprovedWeeklyHoursPickerView: View {
     @Binding var isPresented: Bool
     let onSave: (Double) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Grand chiffre : suit la taille du texte choisie (Dynamic Type).
+    @ScaledMetric(relativeTo: .largeTitle) private var valueFontSize: CGFloat = 60
     @State private var animateSlider = false
     @State private var selectedPreset: Double?
 
@@ -82,7 +85,8 @@ struct ImprovedWeeklyHoursPickerView: View {
         VStack(spacing: 20) {
             Text("settings.display.weeklyHours".localized).font(.largeTitle).fontWeight(.bold)
             Text(HoursFormatter.decimalText(hours: hours, fractionDigits: 1))
-                .font(.system(size: 60, weight: .bold, design: .rounded)).foregroundStyle(.blue)
+                .font(.system(size: valueFontSize, weight: .bold, design: .rounded)).foregroundStyle(.blue)
+                .lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.top, 20)
             sliderSection
             presetsSection
@@ -112,8 +116,10 @@ struct ImprovedWeeklyHoursPickerView: View {
                 .tint(.blue)
                 .accessibilityLabel("settings.display.weeklyHours".localized)
                 .accessibilityValue("settings.display.hoursValue".localized((hours).decimalText(1)))
-                .scaleEffect(x: animateSlider ? 1.0 : 0.9, y: 1.0)
+                .scaleEffect(x: animateSlider || reduceMotion ? 1.0 : 0.9, y: 1.0)
                 .onAppear {
+                    // Réduire les animations : le curseur apparaît directement à sa taille.
+                    guard !reduceMotion else { animateSlider = true; return }
                     withAnimation(.spring(response: 0.5, dampingFraction: 0.7).delay(0.3)) {
                         animateSlider = true
                     }
@@ -127,12 +133,16 @@ struct ImprovedWeeklyHoursPickerView: View {
             Text("settings.display.presets.common".localized).font(.headline)
             HStack {
                 ForEach(presets, id: \.value) { preset in
-                    Button(action: { withAnimation { hours = preset.value; selectedPreset = preset.value } }) {
+                    Button(action: {
+                        withAnimation(reduceMotion ? nil : .default) { hours = preset.value; selectedPreset = preset.value }
+                    }) {
                         Text(preset.label).padding(.vertical, 8).padding(.horizontal, 12)
                             .background(RoundedRectangle(cornerRadius: 20)
                                 .fill(selectedPreset == preset.value ? Color.blue : Color(.systemGray5)))
                             .foregroundStyle(selectedPreset == preset.value ? .white : .primary)
                     }
+                    // Le préréglage actif est annoncé par VoiceOver, pas seulement par la couleur.
+                    .accessibilityAddTraits(selectedPreset == preset.value ? .isSelected : [])
                 }
             }
             .padding(.vertical, 10)
@@ -146,6 +156,7 @@ struct ImprovedWeeklyHoursPickerView: View {
                 Button(action: { if hours > 0 { hours -= 0.5 } }) {
                     Image(systemName: "minus.circle.fill").font(.title).foregroundStyle(.red)
                 }
+                .accessibilityLabel("settings.display.adjustment.remove30".localized)
                 Spacer()
                 Button(action: { hours = 40.0 }) {
                     Text("settings.display.standardHours".localized).padding(.vertical, 8).padding(.horizontal, 15)
@@ -156,6 +167,7 @@ struct ImprovedWeeklyHoursPickerView: View {
                 Button(action: { if hours < 80 { hours += 0.5 } }) {
                     Image(systemName: "plus.circle.fill").font(.title).foregroundStyle(.green)
                 }
+                .accessibilityLabel("settings.display.adjustment.add30".localized)
             }
         }
     }

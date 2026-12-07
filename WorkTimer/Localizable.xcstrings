@@ -28,13 +28,7 @@
     "%@, %@" : {
       "shouldTranslate" : false
     },
-    "%@: " : {
-      "shouldTranslate" : false
-    },
     "%@: %@" : {
-      "shouldTranslate" : false
-    },
-    "%@: %@  •  %@: %@" : {
       "shouldTranslate" : false
     },
     "%lld" : {
@@ -1092,6 +1086,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bonus : %.0f"
+          }
+        }
+      }
+    },
+    "calendar.contextMenu.addRange" : {
+      "comment" : "Menu d'appui long d'un jour du calendrier : ajoute une nouvelle plage (entrée) à cette date, toujours proposé.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitspanne hinzufügen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitspanne hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add Time Range"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une plage"
           }
         }
       }
@@ -2494,6 +2518,36 @@
         }
       }
     },
+    "charts.legend.expected" : {
+      "comment" : "Légende de la ligne orange pointillée du graphique hebdomadaire (heures prévues par semaine).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sollarbeitszeit"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sollarbeitszeit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scheduled hours"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horaire prévu"
+          }
+        }
+      }
+    },
     "charts.legend.surplus" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3016,6 +3070,36 @@
         }
       }
     },
+    "cloud.auto.message" : {
+      "comment" : "Pied de la section « Synchronisation automatique » qui remplace Restaurer/Réinitialiser",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Synchronisierung erfolgt automatisch: Jeder gespeicherte Eintrag wird an iCloud gesendet und auf Ihren anderen Geräten sowie nach einer Neuinstallation abgerufen. Sie müssen nichts tun."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Synchronisierung erfolgt automatisch: Jeder gespeicherte Eintrag wird an iCloud gesendet und auf Ihren anderen Geräten sowie nach einer Neuinstallation abgerufen. Sie müssen nichts tun."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is automatic: every saved day is sent to iCloud, then retrieved on your other devices and after a reinstall. No action is needed."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchronisation est automatique : chaque journée enregistrée est envoyée sur iCloud, puis récupérée sur vos autres appareils et après une réinstallation. Aucune action n'est nécessaire."
+          }
+        }
+      }
+    },
     "cloud.auto.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3041,6 +3125,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronisation automatique"
+          }
+        }
+      }
+    },
+    "cloud.check.button" : {
+      "comment" : "Bouton qui vérifie le compte iCloud (remplace « Synchroniser »)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud prüfen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud prüfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vérifier iCloud"
           }
         }
       }
@@ -3625,6 +3739,36 @@
         }
       }
     },
+    "cloud.msg.localFallback" : {
+      "comment" : "Message sous l'état iCloud après un repli sur la base locale",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihre Einträge werden nur auf diesem Gerät gespeichert. Starten Sie WorkTimer neu, um es erneut zu versuchen."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihre Einträge werden nur auf diesem Gerät gespeichert. Starten Sie WorkTimer neu, um es erneut zu versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your days are saved on this device only. To try again, relaunch WorkTimer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos journées sont enregistrées sur cet appareil uniquement. Pour réessayer, relancez WorkTimer."
+          }
+        }
+      }
+    },
     "cloud.msg.networkUnavailable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4027,6 +4171,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Statut iCloud inconnu"
+          }
+        }
+      }
+    },
+    "cloud.relaunch.message" : {
+      "comment" : "Explication de la relance nécessaire (alerte Réessayer et détail iCloud)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die iCloud-Synchronisierung kann nur beim Start der App neu beginnen. Schließen Sie WorkTimer im App-Umschalter und öffnen Sie die App erneut. Ihre Einträge bleiben auf diesem Gerät gespeichert."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die iCloud-Synchronisierung kann nur beim Start der App neu beginnen. Schliessen Sie WorkTimer im App-Umschalter und öffnen Sie die App erneut. Ihre Einträge bleiben auf diesem Gerät gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud sync can only restart when the app launches. Close WorkTimer from the App Switcher, then open it again. Your days stay saved on this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La synchronisation iCloud ne peut redémarrer qu'au lancement de l'app. Fermez WorkTimer depuis le sélecteur d'apps, puis rouvrez-la. Vos journées restent enregistrées sur cet appareil."
+          }
+        }
+      }
+    },
+    "cloud.relaunch.title" : {
+      "comment" : "Titre de l'alerte du bouton Réessayer quand iCloud est indisponible",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkTimer neu starten"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkTimer neu starten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relaunch WorkTimer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancer WorkTimer"
           }
         }
       }
@@ -4636,6 +4840,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prêt"
+          }
+        }
+      }
+    },
+    "cloud.status.unavailable" : {
+      "comment" : "État iCloud (carte, détail, diagnostic) quand l'app tourne sur le conteneur de secours local",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung nicht verfügbar"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Synchronisierung nicht verfügbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud sync unavailable"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisation iCloud indisponible"
           }
         }
       }
@@ -8177,6 +8411,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erreur réseau : %@"
+          }
+        }
+      }
+    },
+    "error.store.message" : {
+      "comment" : "Texte de l'écran d'erreur de base de données",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkTimer konnte seine Datenbank nicht öffnen. Es wurde nichts gelöscht. Schließen Sie die App und öffnen Sie sie erneut. Wenn das Problem weiterhin besteht, installieren Sie das neueste Update oder kontaktieren Sie den Support."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkTimer konnte seine Datenbank nicht öffnen. Es wurde nichts gelöscht. Schliessen Sie die App und öffnen Sie sie erneut. Wenn das Problem weiterhin besteht, installieren Sie das neueste Update oder kontaktieren Sie den Support."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkTimer couldn't open its database. Nothing has been deleted. Close the app and open it again; if the problem persists, install the latest update or contact support."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WorkTimer n'a pas pu ouvrir sa base de données. Rien n'a été effacé. Fermez l'app puis rouvrez-la ; si le problème persiste, installez la dernière mise à jour ou contactez le support."
+          }
+        }
+      }
+    },
+    "error.store.title" : {
+      "comment" : "Titre de l'écran affiché quand la base SwiftData ne s'ouvre pas (remplace le plantage)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihre Daten können nicht geöffnet werden"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ihre Daten können nicht geöffnet werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unable to open your data"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'ouvrir vos données"
           }
         }
       }
@@ -12680,6 +12974,36 @@
         }
       }
     },
+    "paywall.subtitle.feature" : {
+      "comment" : "Paywall ouvert depuis une fonction Pro : sous-titre qui remplace paywall.subtitle. %@ = nom de la fonction demandée (ex. « Export PDF & CSV », « Feuille d'heures »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalten Sie „%@“ und alles Weitere mit WorkTimer Pro frei."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalten Sie „%@“ und alles Weitere mit WorkTimer Pro frei."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlock “%@” and everything below with WorkTimer Pro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Débloquez « %@ » et tout ce qui suit avec WorkTimer Pro."
+          }
+        }
+      }
+    },
     "paywall.trial.button" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -12998,6 +13322,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%.1f jours"
+          }
+        }
+      }
+    },
+    "pdf.days.decimal.one" : {
+      "comment" : "Rapport PDF : jours de congé avec une décimale, forme singulier (choisie dans le code ; en français pour une partie entière 0 ou 1, ex. « 1,5 jour »). Pendant de pdf.days.decimal.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f Tag"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f Tag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f day"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%.1f jour"
           }
         }
       }
@@ -14078,6 +14432,9 @@
         }
       }
     },
+    "series" : {
+
+    },
     "settings.about" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14803,6 +15160,36 @@
         }
       }
     },
+    "settings.display.adjustment.add30" : {
+      "comment" : "VoiceOver, bouton plus du sélecteur d'heures hebdomadaires.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Minuten hinzufügen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Minuten hinzufügen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add 30 minutes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter 30 minutes"
+          }
+        }
+      }
+    },
     "settings.display.adjustment.precise" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -14828,6 +15215,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajustement précis"
+          }
+        }
+      }
+    },
+    "settings.display.adjustment.remove30" : {
+      "comment" : "VoiceOver, bouton moins du sélecteur d'heures hebdomadaires.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Minuten entfernen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Minuten entfernen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove 30 minutes"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer 30 minutes"
           }
         }
       }
@@ -16726,6 +17143,36 @@
         }
       }
     },
+    "settings.vacation.entitlementAndCarryIn" : {
+      "comment" : "Réglages des congés. %1$@ = droits annuels en jours (« 25,0 »), %2$@ = report de l'année précédente en jours.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahresanspruch: %1$@  •  Übertrag: %2$@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahresanspruch: %1$@  •  Übertrag: %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annual entitlement: %1$@  •  Carry-over: %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Droits annuels : %1$@  •  Report : %2$@"
+          }
+        }
+      }
+    },
     "settings.vacation.equivalentDays" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16755,6 +17202,66 @@
         }
       }
     },
+    "settings.vacation.equivalentDaysCount.one" : {
+      "comment" : "Équivalence du solde de congés initial, singulier (exactement 1). %@ = nombre de jours (« 1,0 »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Tag"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Tag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ day"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ jour"
+          }
+        }
+      }
+    },
+    "settings.vacation.equivalentDaysCount.other" : {
+      "comment" : "Équivalence du solde de congés initial, pluriel. %@ = nombre de jours (« 2,5 »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Tage"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Tage"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ days"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ jours"
+          }
+        }
+      }
+    },
     "settings.vacation.equivalentHours" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16780,6 +17287,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "≈ %.1f heures"
+          }
+        }
+      }
+    },
+    "settings.vacation.equivalentHoursCount.one" : {
+      "comment" : "Équivalence du solde de congés initial, singulier (exactement 1). %@ = nombre d'heures (« 1,0 »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Stunde"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Stunde"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ hour"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ heure"
+          }
+        }
+      }
+    },
+    "settings.vacation.equivalentHoursCount.other" : {
+      "comment" : "Équivalence du solde de congés initial, pluriel. %@ = nombre d'heures (« 8,2 »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Stunden"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ Stunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ hours"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "≈ %@ heures"
           }
         }
       }
@@ -16871,6 +17438,36 @@
         }
       }
     },
+    "settings.vacation.remainingValue" : {
+      "comment" : "Réglages des congés. %@ = jours de congés restants (« 22,0 »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbleibend: %@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbleibend: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remaining balance: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solde restant : %@"
+          }
+        }
+      }
+    },
     "settings.vacation.summary.carryover" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16929,6 +17526,66 @@
         }
       }
     },
+    "settings.vacation.summary.followingYears.one" : {
+      "comment" : "Résumé des congés, singulier (droit annuel de 1 jour). %1$lld = première année suivante, %2$lld = jours de congés par an.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• Ab %1$lld: %2$lld Tag/Jahr + Übertrag"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• Ab %1$lld: %2$lld Tag/Jahr + Übertrag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld and after: %2$lld day/year + carry-over"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld et après : %2$lld jour/an + report"
+          }
+        }
+      }
+    },
+    "settings.vacation.summary.followingYears.other" : {
+      "comment" : "Résumé des congés, pluriel. %1$lld = première année suivante, %2$lld = jours de congés par an.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• Ab %1$lld: %2$lld Tage/Jahr + Übertrag"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• Ab %1$lld: %2$lld Tage/Jahr + Übertrag"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld and after: %2$lld days/year + carry-over"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld et après : %2$lld jours/an + report"
+          }
+        }
+      }
+    },
     "settings.vacation.summary.initial" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -16954,6 +17611,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "• %d: %.1f %@ (%.1f%@) (%@)"
+          }
+        }
+      }
+    },
+    "settings.vacation.summary.initialBalance.one" : {
+      "comment" : "Résumé des congés, singulier (exactement 1 jour). %1$lld = année de départ, %2$@ = jours (« 1,0 »), %3$@ = équivalent en heures avec unité (« 8,2 h »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld: Anfangssaldo von %2$@ Tag (%3$@)"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld: Anfangssaldo von %2$@ Tag (%3$@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld: initial balance of %2$@ day (%3$@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld : solde initial de %2$@ jour (%3$@)"
+          }
+        }
+      }
+    },
+    "settings.vacation.summary.initialBalance.other" : {
+      "comment" : "Résumé des congés, pluriel. %1$lld = année de départ, %2$@ = jours (« 5,0 »), %3$@ = équivalent en heures avec unité (« 41,0 h »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld: Anfangssaldo von %2$@ Tagen (%3$@)"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld: Anfangssaldo von %2$@ Tagen (%3$@)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld: initial balance of %2$@ days (%3$@)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "• %1$lld : solde initial de %2$@ jours (%3$@)"
           }
         }
       }
@@ -17157,6 +17874,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utilisés: "
+          }
+        }
+      }
+    },
+    "settings.vacation.usedValue" : {
+      "comment" : "Réglages des congés. %@ = jours de congés utilisés cette année (« 3,0 »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genommen: %@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bezogen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Used: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisés : %@"
           }
         }
       }
@@ -17649,7 +18396,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les heures supplémentaires de toutes tes journées seront recalculées selon tes horaires actuels. Cette action est irréversible."
+            "value" : "Les heures supplémentaires de toutes vos journées seront recalculées selon vos horaires actuels. Cette action est irréversible."
           }
         }
       }
@@ -17712,6 +18459,66 @@
         }
       }
     },
+    "settings.workTime.recalculate.done.one" : {
+      "comment" : "Alerte après le recalcul manuel, forme singulier (exactement 1). %lld = nombre de journées mises à jour.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Tag aktualisiert."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Tag aktualisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld entry updated."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld journée mise à jour."
+          }
+        }
+      }
+    },
+    "settings.workTime.recalculate.done.other" : {
+      "comment" : "Alerte après le recalcul manuel, forme pluriel (0 ou 2 et plus). %lld = nombre de journées mises à jour.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Tage aktualisiert."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Tage aktualisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld entries updated."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld journées mises à jour."
+          }
+        }
+      }
+    },
     "settings.workTime.recalculate.doneTitle" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -17765,7 +18572,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réapplique tes horaires actuels à toutes les journées déjà enregistrées."
+            "value" : "Réapplique vos horaires actuels à toutes les journées déjà enregistrées."
           }
         }
       }
@@ -18553,6 +19360,35 @@
         }
       }
     },
+    "siri.dialog.vacation.available.one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie haben noch %@ Urlaubstag."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sie haben noch %@ Ferientag."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You have %@ vacation day left."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il vous reste %@ jour de congé."
+          }
+        }
+      }
+    },
     "siri.dialog.vacation.high" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -18636,6 +19472,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette semaine : %@ h travaillées. Heures sup : %@. Congés restants : %@ jours."
+          }
+        }
+      }
+    },
+    "siri.dialog.weeklySummary.one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Woche: %@ h gearbeitet. Überstunden: %@. Resturlaub: %@ Tag."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Woche: %@ h gearbeitet. Überstunden: %@. Restliche Ferien: %@ Tag."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This week: %@ h worked. Overtime: %@. Vacation remaining: %@ day."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette semaine : %@ h travaillées. Heures sup : %@. Congés restants : %@ jour."
           }
         }
       }
@@ -24102,6 +24967,156 @@
         }
       }
     },
+    "timer.adjustStart.footer" : {
+      "comment" : "Pied de section de la feuille de correction de l'heure d'arrivée.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppuhr zu spät gestartet? Geben Sie Ihre tatsächliche Einstempelzeit ein. Pausen bleiben erhalten."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stoppuhr zu spät gestartet? Geben Sie Ihre tatsächliche Einstempelzeit ein. Pausen bleiben erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started the timer late? Enter your actual clock-in time. Breaks are kept."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous avez lancé le chrono en retard ? Indiquez votre véritable heure d'arrivée. Les pauses sont conservées."
+          }
+        }
+      }
+    },
+    "timer.adjustStart.hint" : {
+      "comment" : "Indication VoiceOver du bouton « Depuis HH:mm » du chrono.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korrigiert die Einstempelzeit."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Korrigiert die Einstempelzeit."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrects the clock-in time."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Corrige l'heure d'arrivée."
+          }
+        }
+      }
+    },
+    "timer.adjustStart.minutesAgo" : {
+      "comment" : "Raccourci de la feuille de correction : arrivée il y a N minutes (5, 10 ou 15).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor %lld Min."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vor %lld Min."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld min ago"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y a %lld min"
+          }
+        }
+      }
+    },
+    "timer.adjustStart.time" : {
+      "comment" : "Libellé du sélecteur d'heure d'arrivée.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginn"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beginn"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock in"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrivée"
+          }
+        }
+      }
+    },
+    "timer.adjustStart.title" : {
+      "comment" : "Titre de la feuille de correction de l'heure d'arrivée du chrono.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstempelzeit"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstempelzeit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock-in Time"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heure d'arrivée"
+          }
+        }
+      }
+    },
     "timer.breakLabel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -24185,6 +25200,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pointer le départ"
+          }
+        }
+      }
+    },
+    "timer.goal.reached" : {
+      "comment" : "Chrono : objectif du jour déjà atteint. %@ = dépassement signé (« +0h25 »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel erreicht · %@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel erreicht · %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal reached · %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Objectif atteint · %@"
+          }
+        }
+      }
+    },
+    "timer.goal.reached.accessibility" : {
+      "comment" : "VoiceOver : objectif atteint. %@ = dépassement en toutes lettres (« 25 minutes »).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel erreicht, %@ mehr"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel erreicht, %@ mehr"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal reached, %@ over"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Objectif atteint, %@ de plus"
+          }
+        }
+      }
+    },
+    "timer.goal.reachedAt" : {
+      "comment" : "Chrono : heure à laquelle l'horaire prévu du jour sera atteint. %@ = heure (HH:mm).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel erreicht um %@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel erreicht um %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goal reached at %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Objectif atteint à %@"
           }
         }
       }
@@ -27062,6 +28167,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%d entrées"
+          }
+        }
+      }
+    },
+    "workDays.filter.active" : {
+      "comment" : "Valeur VoiceOver du bouton Filtrer de la liste Journées quand un type est filtré ; %@ = nom du type (ex. Vacances).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiver Filter: %@"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktiver Filter: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active filter: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtre actif : %@"
           }
         }
       }

@@ -149,6 +149,25 @@ struct TimesheetTests {
         #expect(last.contains("timesheet.signature.employer".localized))
     }
 
+    @Test("Ouverture : mois précédent jusqu'au 10")
+    func openingMonth() {
+        let early = date(2026, 12, 10, 18)
+        let opened = Timesheet.openingDate(for: .month, now: early, currentPeriodIsEmpty: false)
+        #expect(Timesheet.interval(.month, containing: opened).start == date(2026, 11, 1))
+        let january = Timesheet.openingDate(for: .month, now: date(2027, 1, 2), currentPeriodIsEmpty: true)
+        #expect(Timesheet.interval(.month, containing: january).start == date(2026, 12, 1))
+        let late = date(2026, 12, 11)
+        #expect(Timesheet.openingDate(for: .month, now: late, currentPeriodIsEmpty: true) == late)
+    }
+
+    @Test("Ouverture : semaine précédente si la semaine en cours est vide")
+    func openingWeek() {
+        let wednesday = date(2026, 12, 2, 9)
+        #expect(Timesheet.openingDate(for: .week, now: wednesday, currentPeriodIsEmpty: false) == wednesday)
+        let opened = Timesheet.openingDate(for: .week, now: wednesday, currentPeriodIsEmpty: true)
+        #expect(Timesheet.interval(.week, containing: opened).start == date(2026, 11, 23))
+    }
+
     @Test("PDF : période vide")
     func emptyPDF() throws {
         let sheet = Timesheet(period: .week, containing: date(2026, 11, 23), workDays: [])

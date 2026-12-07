@@ -68,12 +68,9 @@ struct Timesheet {
         }
     }
 
-    /// Semaine du lundi au dimanche, numérotée selon la norme ISO.
+    /// Semaine du lundi au dimanche, numérotée selon la norme ISO (`Calendar.workWeek`).
     static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.firstWeekday = 2
-        calendar.minimumDaysInFirstWeek = 4
-        return calendar
+        .workWeek
     }
 
     static func interval(_ period: Period, containing date: Date) -> DateInterval {

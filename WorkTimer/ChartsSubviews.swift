@@ -96,6 +96,58 @@ struct MonthlyChartDescriptor: AXChartDescriptorRepresentable {
     }
 }
 
+// MARK: - Axe des heures et sélection
+
+enum ChartHoursAxis {
+    /// Axe vertical des heures avec unité (« 8h »), comme l'histogramme des statistiques.
+    static func hoursMarks() -> some AxisContent {
+        AxisMarks(position: .leading) { value in
+            AxisGridLine()
+            AxisTick()
+            AxisValueLabel {
+                if let hours = value.as(Double.self) {
+                    Text(hours.formatted(.number.precision(.fractionLength(0...1))) + "time.hours.short".localized)
+                }
+            }
+        }
+    }
+
+    /// Placement de l'étiquette de sélection : toujours dans les limites du graphique.
+    static var selectionOverflow: AnnotationOverflowResolution {
+        AnnotationOverflowResolution(x: .fit(to: .chart), y: .fit(to: .chart))
+    }
+}
+
+/// Valeur de la barre touchée (`chartXSelection`), affichée en haut du graphique.
+/// Ignorée par VoiceOver : chaque barre porte déjà son libellé et sa valeur.
+struct ChartSelectionLabel: View {
+    let title: String
+    let value: String
+    var detail: String? = nil
+    var detailColor: Color = .secondary
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+            if let detail {
+                Text(detail)
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(detailColor)
+            }
+        }
+        .padding(.horizontal, DS.Spacing.sm)
+        .padding(.vertical, DS.Spacing.xs)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.small))
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Empty State
 
 struct EmptyChartView: View {
@@ -120,6 +172,20 @@ struct WeeklyChartView: View {
     let animate: Bool
     let reduceMotion: Bool
 
+    /// Semaine touchée : sa valeur s'affiche en haut du graphique.
+    @State private var selectedWeek: String?
+
+    /// Horaires prévus distincts : une seule ligne pleine largeur d'ordinaire ;
+    /// plusieurs niveaux (changement de contrat) donnent un palier par semaine.
+    private var expectedLevels: [Double] {
+        Array(Set(data.map(\.standardHours))).sorted()
+    }
+
+    private var selectedItems: [WeeklyHoursData] {
+        guard let selectedWeek, let item = data.first(where: { $0.weekLabel == selectedWeek }) else { return [] }
+        return [item]
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("charts.weeklyHours".localized)
@@ -128,26 +194,61 @@ struct WeeklyChartView: View {
             if data.isEmpty {
                 EmptyChartView()
             } else {
-                Chart(data) { item in
-                    BarMark(
-                        x: .value("charts.axis.week".localized, item.weekLabel),
-                        y: .value("charts.axis.hours".localized, animate ? item.totalHours : 0)
-                    )
-                    .foregroundStyle(
-                        LinearGradient(colors: [.blue, .cyan], startPoint: .bottom, endPoint: .top)
-                    )
-                    .cornerRadius(4)
-                    .accessibilityLabel(item.weekLabel)
-                    .accessibilityValue(WorkTimeCalculations.spokenHours(item.totalHours))
+                Chart {
+                    ForEach(data) { item in
+                        BarMark(
+                            x: .value("charts.axis.week".localized, item.weekLabel),
+                            y: .value("charts.axis.hours".localized, animate ? item.totalHours : 0)
+                        )
+                        .foregroundStyle(
+                            LinearGradient(colors: [.blue, .cyan], startPoint: .bottom, endPoint: .top)
+                        )
+                        .cornerRadius(4)
+                        .accessibilityLabel(item.weekLabel)
+                        .accessibilityValue(WorkTimeCalculations.spokenHours(item.totalHours))
+                    }
 
-                    // Ligne de référence pour les heures standard
-                    RuleMark(y: .value("settings.workTime.weeklyHours".localized, item.standardHours))
-                        .foregroundStyle(.orange.opacity(0.5))
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                        .accessibilityHidden(true)
+                    // Ligne de référence pour l'horaire prévu (légende sous le graphique).
+                    if expectedLevels.count > 1 {
+                        // Horaire changé en cours de période (historique de contrat) :
+                        // un palier par semaine, pour savoir quel objectif vaut pour quelle barre.
+                        ForEach(data) { item in
+                            LineMark(
+                                x: .value("charts.axis.week".localized, item.weekLabel),
+                                y: .value("charts.legend.expected".localized, item.standardHours)
+                            )
+                            .interpolationMethod(.stepCenter)
+                            .foregroundStyle(.orange.opacity(0.5))
+                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                            .accessibilityHidden(true)
+                        }
+                    } else {
+                        ForEach(expectedLevels, id: \.self) { hours in
+                            RuleMark(y: .value("charts.legend.expected".localized, hours))
+                                .foregroundStyle(.orange.opacity(0.5))
+                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                                .accessibilityHidden(true)
+                        }
+                    }
+
+                    // Semaine touchée : heures et solde signé.
+                    ForEach(selectedItems) { item in
+                        RuleMark(x: .value("charts.axis.week".localized, item.weekLabel))
+                            .foregroundStyle(Color.secondary.opacity(0.3))
+                            .accessibilityHidden(true)
+                            .annotation(position: .top, spacing: 0, overflowResolution: ChartHoursAxis.selectionOverflow) {
+                                ChartSelectionLabel(
+                                    title: item.weekLabel,
+                                    value: WorkTimeCalculations.formattedHoursRounded(item.totalHours),
+                                    detail: WorkTimeCalculations.hoursFormatter().string(hours: item.overtime, signed: true),
+                                    detailColor: DS.Colors.balance(item.overtime)
+                                )
+                            }
+                    }
                 }
+                .chartXSelection(value: $selectedWeek)
                 .chartYAxis {
-                    AxisMarks(position: .leading)
+                    ChartHoursAxis.hoursMarks()
                 }
                 .chartXAxis {
                     AxisMarks { _ in
@@ -158,6 +259,20 @@ struct WeeklyChartView: View {
                 .frame(height: chartHeight)
                 .accessibilityLabel("charts.accessibility.weekly".localized(data.count))
                 .animation(reduceMotion ? nil : DS.Animation.progress, value: animate)
+
+                // Légende de la ligne pointillée.
+                HStack(spacing: 6) {
+                    Path { path in
+                        path.move(to: CGPoint(x: 0, y: 1))
+                        path.addLine(to: CGPoint(x: 22, y: 1))
+                    }
+                    .stroke(Color.orange.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+                    .frame(width: 22, height: 2)
+                    .accessibilityHidden(true)
+                    Text("charts.legend.expected".localized)
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption)
             }
         }
         .padding()
@@ -174,6 +289,14 @@ struct MonthlyChartView: View {
     let animate: Bool
     let reduceMotion: Bool
 
+    /// Mois touché : son total et son solde s'affichent en haut du graphique.
+    @State private var selectedMonth: String?
+
+    private var selectedItems: [MonthlyHoursData] {
+        guard let selectedMonth, let item = data.first(where: { $0.monthName == selectedMonth }) else { return [] }
+        return [item]
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("charts.monthlyHours".localized)
@@ -182,40 +305,58 @@ struct MonthlyChartView: View {
             if data.isEmpty {
                 EmptyChartView()
             } else {
-                Chart(data) { item in
-                    BarMark(
-                        x: .value("charts.axis.month".localized, item.monthName),
-                        y: .value("charts.axis.hours".localized, animate ? item.totalHours : 0)
-                    )
-                    .foregroundStyle(
-                        LinearGradient(colors: [.purple, .pink], startPoint: .bottom, endPoint: .top)
-                    )
-                    .cornerRadius(4)
-                    .position(by: .value("series", "total"))
-                    // Signe du solde au-dessus de la barre : lisible sans distinguer le vert du rouge.
-                    .annotation(position: .top, spacing: 2) {
-                        balanceSign(for: item.overtime)
-                    }
-                    // VoiceOver lit les heures travaillées et le solde signé du mois.
-                    .accessibilityLabel(item.monthName)
-                    .accessibilityValue(ChartAccessibility.monthValue(totalHours: item.totalHours, balanceHours: item.overtime))
+                Chart {
+                    ForEach(data) { item in
+                        BarMark(
+                            x: .value("charts.axis.month".localized, item.monthName),
+                            y: .value("charts.axis.hours".localized, animate ? item.totalHours : 0)
+                        )
+                        .foregroundStyle(
+                            LinearGradient(colors: [.purple, .pink], startPoint: .bottom, endPoint: .top)
+                        )
+                        .cornerRadius(4)
+                        .position(by: .value("series", "total"))
+                        // Signe du solde au-dessus de la barre : lisible sans distinguer le vert du rouge.
+                        .annotation(position: .top, spacing: 2) {
+                            balanceSign(for: item.overtime)
+                        }
+                        // VoiceOver lit les heures travaillées et le solde signé du mois.
+                        .accessibilityLabel(item.monthName)
+                        .accessibilityValue(ChartAccessibility.monthValue(totalHours: item.totalHours, balanceHours: item.overtime))
 
-                    // Solde du mois à côté du total, signé : un surplus monte, un déficit
-                    // descend sous zéro. Superposé au total, un déficit plus grand que les
-                    // heures travaillées faisait croire à des heures en plus.
-                    // BarMark toujours émis (hauteur nulle si overtime == 0) pour éviter
-                    // un _ConditionalContent dont la conformité à ChartContent exige iOS 27+.
-                    BarMark(
-                        x: .value("charts.axis.month".localized, item.monthName),
-                        y: .value("charts.axis.overtime".localized, animate ? item.overtime : 0)
-                    )
-                    .position(by: .value("series", "balance"))
-                    .foregroundStyle(item.overtime >= 0 ? DS.Colors.positive : DS.Colors.negative)
-                    .cornerRadius(4)
-                    .accessibilityHidden(true)
+                        // Solde du mois à côté du total, signé : un surplus monte, un déficit
+                        // descend sous zéro. Superposé au total, un déficit plus grand que les
+                        // heures travaillées faisait croire à des heures en plus.
+                        // BarMark toujours émis (hauteur nulle si overtime == 0) pour éviter
+                        // un _ConditionalContent dont la conformité à ChartContent exige iOS 27+.
+                        BarMark(
+                            x: .value("charts.axis.month".localized, item.monthName),
+                            y: .value("charts.axis.overtime".localized, animate ? item.overtime : 0)
+                        )
+                        .position(by: .value("series", "balance"))
+                        .foregroundStyle(item.overtime >= 0 ? DS.Colors.positive : DS.Colors.negative)
+                        .cornerRadius(4)
+                        .accessibilityHidden(true)
+                    }
+
+                    // Mois touché : total et solde signé.
+                    ForEach(selectedItems) { item in
+                        RuleMark(x: .value("charts.axis.month".localized, item.monthName))
+                            .foregroundStyle(Color.secondary.opacity(0.3))
+                            .accessibilityHidden(true)
+                            .annotation(position: .top, spacing: 0, overflowResolution: ChartHoursAxis.selectionOverflow) {
+                                ChartSelectionLabel(
+                                    title: item.monthName,
+                                    value: WorkTimeCalculations.formattedHoursRounded(item.totalHours),
+                                    detail: WorkTimeCalculations.hoursFormatter().string(hours: item.overtime, signed: true),
+                                    detailColor: DS.Colors.balance(item.overtime)
+                                )
+                            }
+                    }
                 }
+                .chartXSelection(value: $selectedMonth)
                 .chartYAxis {
-                    AxisMarks(position: .leading)
+                    ChartHoursAxis.hoursMarks()
                 }
                 .frame(height: chartHeight)
                 .accessibilityLabel("charts.accessibility.monthly".localized(String(selectedYear)))
@@ -267,6 +408,15 @@ struct DailyChartView: View {
     let animate: Bool
     let reduceMotion: Bool
 
+    /// Jour touché : ses heures s'affichent en haut du graphique.
+    @State private var selectedDate: Date?
+
+    private var selectedItems: [DailyHoursData] {
+        guard let selectedDate,
+              let item = data.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedDate) }) else { return [] }
+        return [item]
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("charts.last30Days".localized)
@@ -275,15 +425,35 @@ struct DailyChartView: View {
             if data.isEmpty {
                 EmptyChartView()
             } else {
-                Chart(data) { item in
-                    BarMark(
-                        x: .value("charts.axis.day".localized, item.date, unit: .day),
-                        y: .value("charts.axis.hours".localized, animate ? item.hours : 0)
-                    )
-                    .foregroundStyle(by: .value("workDay.type".localized, item.type.displayName))
-                    .cornerRadius(2)
-                    .accessibilityLabel(item.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    .accessibilityValue("\(item.type.displayName), \(WorkTimeCalculations.spokenHours(item.hours))")
+                Chart {
+                    ForEach(data) { item in
+                        BarMark(
+                            x: .value("charts.axis.day".localized, item.date, unit: .day),
+                            y: .value("charts.axis.hours".localized, animate ? item.hours : 0)
+                        )
+                        .foregroundStyle(by: .value("workDay.type".localized, item.type.displayName))
+                        .cornerRadius(2)
+                        .accessibilityLabel(item.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                        .accessibilityValue("\(item.type.displayName), \(WorkTimeCalculations.spokenHours(item.hours))")
+                    }
+
+                    // Jour touché : heures et type.
+                    ForEach(selectedItems) { item in
+                        RuleMark(x: .value("charts.axis.day".localized, item.date, unit: .day))
+                            .foregroundStyle(Color.secondary.opacity(0.3))
+                            .accessibilityHidden(true)
+                            .annotation(position: .top, spacing: 0, overflowResolution: ChartHoursAxis.selectionOverflow) {
+                                ChartSelectionLabel(
+                                    title: item.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)),
+                                    value: WorkTimeCalculations.formattedHoursRounded(item.hours),
+                                    detail: item.type.displayName
+                                )
+                            }
+                    }
+                }
+                .chartXSelection(value: $selectedDate)
+                .chartYAxis {
+                    ChartHoursAxis.hoursMarks()
                 }
                 .chartForegroundStyleScale(
                     domain: WorkDayType.allCases.map(\.displayName),

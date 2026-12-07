@@ -25,6 +25,8 @@ struct StatsView: View {
 
     @State private var showCharts = false
     @State private var showPaywall = false
+    /// Saisie d'une journée depuis l'état vide.
+    @State private var showAddWorkDayView = false
 
     /// Du plus récent au plus ancien : le mois en cours est en haut.
     private var activeMonthlyStats: [MonthStats] {
@@ -64,6 +66,9 @@ struct StatsView: View {
                             icon: "chart.bar.xaxis",
                             title: String(format: "stats.noData".localized, selectedYear),
                             subtitle: "stats.noDataHelp".localized,
+                            // Comme Journées : le bouton ouvre la saisie d'une journée.
+                            actionTitle: "empty.noWorkDays.action".localized,
+                            action: { showAddWorkDayView = true },
                             iconColors: [.blue, .cyan]
                         )
                         .frame(maxWidth: .infinity)
@@ -133,6 +138,24 @@ struct StatsView: View {
         .sheet(isPresented: $showPaywall) {
             PaywallView()
         }
+        // L'enregistrement publie `.workDaysDidChange` : les statistiques se rechargent.
+        .sheet(isPresented: $showAddWorkDayView) {
+            NavigationStack {
+                AddEditWorkDayView(workDay: WorkDay(date: newWorkDayDate, type: .work))
+            }
+            .environment(\.modelContext, modelContext)
+        }
+    }
+
+    /// Date proposée : aujourd'hui si l'année affichée est l'année en cours,
+    /// sinon le 1er janvier de l'année affichée.
+    private var newWorkDayDate: Date {
+        let calendar = Calendar.current
+        let today = Date()
+        guard calendar.component(.year, from: today) != selectedYear,
+              let firstDay = calendar.date(from: DateComponents(year: selectedYear, month: 1, day: 1))
+        else { return calendar.startOfDay(for: today) }
+        return firstDay
     }
 
     private var annualSummary: some View {
@@ -186,43 +209,24 @@ struct StatsView: View {
     }
 
     private var yearSelector: some View {
-        HStack(spacing: DS.Spacing.md) {
-            Button {
+        PeriodNavigator(
+            title: String(selectedYear),
+            previousLabel: "accessibility.previousYear".localized,
+            nextLabel: "accessibility.nextYear".localized,
+            previousHint: String(format: "accessibility.yearStats".localized, selectedYear - 1),
+            nextHint: String(format: "accessibility.yearStats".localized, selectedYear + 1),
+            titleAccessibilityLabel: String(format: "accessibility.yearStats".localized, selectedYear),
+            canGoPrevious: selectedYear > 2000,
+            canGoNext: selectedYear < 2100,
+            onPrevious: {
                 guard selectedYear > 2000 else { return }
                 withAnimation(reduceMotion ? nil : DS.Animation.navigation) { selectedYear -= 1 }
-            } label: {
-                Image(systemName: "chevron.left")
-                    .fontWeight(.semibold)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.glass)
-            .disabled(selectedYear <= 2000)
-            .accessibilityLabel("accessibility.previousYear".localized)
-            .accessibilityHint(String(format: "accessibility.yearStats".localized, selectedYear - 1))
-
-            Spacer()
-
-            Text(verbatim: "\(selectedYear)")
-                .font(.system(.title3, design: .rounded))
-                .fontWeight(.bold)
-                .contentTransition(.numericText())
-                .accessibilityLabel(String(format: "accessibility.yearStats".localized, selectedYear))
-
-            Spacer()
-
-            Button {
+            },
+            onNext: {
                 guard selectedYear < 2100 else { return }
                 withAnimation(reduceMotion ? nil : DS.Animation.navigation) { selectedYear += 1 }
-            } label: {
-                Image(systemName: "chevron.right")
-                    .fontWeight(.semibold)
-                    .frame(width: 44, height: 44)
             }
-            .buttonStyle(.glass)
-            .disabled(selectedYear >= 2100)
-            .accessibilityLabel("accessibility.nextYear".localized)
-            .accessibilityHint(String(format: "accessibility.yearStats".localized, selectedYear + 1))
-        }
+        )
     }
 
     // MARK: - Formatting

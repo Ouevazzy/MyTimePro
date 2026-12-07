@@ -16,9 +16,11 @@ enum WorkDayType: String, Codable, CaseIterable {
     }
     
     var isWorkDay: Bool { self == .work }
-    var isVacation: Bool { self == .vacation || self == .halfDayVacation }
-    var isCompensatory: Bool { self == .compensatory }
-    var isHalfDay: Bool { self == .halfDayVacation }
+    /// Règle unique « compte comme temps travaillé » : le travail et l'ancienne formation
+    /// (gardée pour les données existantes, son `totalHours` vaut l'horaire du jour).
+    /// Mêmes types que la feuille d'heures et le calcul du solde quotidien ; à utiliser
+    /// partout où l'on additionne des heures travaillées (graphiques, PDF, diagnostic).
+    var countsAsWorkedTime: Bool { self == .work || self == .training }
     
     var icon: String {
         switch self {
@@ -43,15 +45,6 @@ enum WorkDayType: String, Codable, CaseIterable {
         case .compensatory: return DS.Colors.compensatory
         case .training: return DS.Colors.training
         case .holiday: return DS.Colors.holiday
-        }
-    }
-    
-    // Propriété ajoutée pour gérer les heures régulières
-    var regularHours: Double? {
-        switch self {
-        case .work: return 8.0
-        case .training: return 8.0
-        default: return nil
         }
     }
 } 

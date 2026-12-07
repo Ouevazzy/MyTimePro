@@ -91,7 +91,6 @@ struct ChartsView: View {
                 // Résumé statistique
                 ChartsSummaryView(summary: cachedSummary, selectedYear: selectedYear)
             }
-            .dsGlassEffectGroup()
             .padding()
             // iPad : colonne de lecture centrée, la zone de défilement reste pleine largeur.
             .dsReadableWidth()
@@ -106,6 +105,11 @@ struct ChartsView: View {
         .sensoryFeedback(.selection, trigger: selectedChartType)
         .task(id: ChartsLoadIdentity(year: selectedYear, revision: dataRevision)) {
             loadChartData()
+        }
+        // Liste des années : à l'ouverture et quand les données changent, pas à chaque
+        // changement d'année (deux lectures d'une seule journée, voir loadAvailableYears).
+        .task(id: dataRevision) {
+            loadAvailableYears()
         }
         // Journées enregistrées ici ou reçues d'iCloud : relecture (lecture seule).
         .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
@@ -128,33 +132,37 @@ struct ChartsView: View {
             }
             .pickerStyle(.segmented)
 
-            // Sélecteur d'année
-            HStack {
-                Text("charts.year".localized)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                Picker("charts.year".localized, selection: $selectedYear) {
-                    ForEach(availableYears, id: \.self) { year in
-                        Text(String(year)).tag(year)
-                    }
-                }
-                .pickerStyle(.menu)
-            }
-            .padding(.horizontal)
+            // Sélecteur d'année commun (précédent / année / suivant), limité aux
+            // années proposées : de la première à la dernière journée saisie.
+            PeriodNavigator(
+                title: String(selectedYear),
+                previousLabel: "accessibility.previousYear".localized,
+                nextLabel: "accessibility.nextYear".localized,
+                titleAccessibilityLabel: "\("charts.year".localized) \(selectedYear)",
+                canGoPrevious: previousAvailableYear != nil,
+                canGoNext: nextAvailableYear != nil,
+                onPrevious: { if let year = previousAvailableYear { selectedYear = year } },
+                onNext: { if let year = nextAvailableYear { selectedYear = year } }
+            )
         }
         .padding(DS.Spacing.md)
         .dsContentSurface(cornerRadius: DS.Radius.card)
+    }
+
+    /// Année proposée juste avant l'année affichée (liste triée du plus récent au plus ancien).
+    private var previousAvailableYear: Int? {
+        availableYears.filter { $0 < selectedYear }.max()
+    }
+
+    /// Année proposée juste après l'année affichée.
+    private var nextAvailableYear: Int? {
+        availableYears.filter { $0 > selectedYear }.min()
     }
 
     // MARK: - Data Loading
 
     private func loadChartData() {
         let calendar = Calendar.current
-        let years = fetchAvailableYears()
-        availableYears = Array(Set(years + [selectedYear])).sorted(by: >)
 
         guard let yearStart = calendar.date(from: DateComponents(year: selectedYear)),
               let yearEnd = calendar.date(byAdding: .year, value: 1, to: yearStart),
@@ -175,20 +183,35 @@ struct ChartsView: View {
         restartChartAnimation()
     }
 
-    private func fetchAvailableYears() -> [Int] {
+    /// Années proposées : de la première à la dernière journée saisie, plus l'année
+    /// affichée. Deux lectures limitées à une journée (la plus ancienne, la plus
+    /// récente) au lieu de relire tout l'historique.
+    private func loadAvailableYears() {
+        let calendar = Calendar.current
+        var years: Set<Int> = [selectedYear]
+        if let first = fetchBoundaryDate(order: .forward),
+           let last = fetchBoundaryDate(order: .reverse) {
+            let firstYear = calendar.component(.year, from: first)
+            let lastYear = max(firstYear, calendar.component(.year, from: last))
+            years.formUnion(firstYear...lastYear)
+        }
+        availableYears = years.sorted(by: >)
+    }
+
+    /// Date de la journée la plus ancienne (`.forward`) ou la plus récente (`.reverse`).
+    private func fetchBoundaryDate(order: SortOrder) -> Date? {
         var descriptor = FetchDescriptor<WorkDay>(
             predicate: #Predicate<WorkDay> { !$0.isDeleted },
-            sortBy: [SortDescriptor(\.date, order: .reverse)]
+            sortBy: [SortDescriptor(\.date, order: order)]
         )
+        descriptor.fetchLimit = 1
         descriptor.propertiesToFetch = [\.date, \.isDeleted]
 
         do {
-            let days = try modelContext.fetch(descriptor)
-            let years = Set(days.map { Calendar.current.component(.year, from: $0.date) })
-            return years.sorted(by: >)
+            return try modelContext.fetch(descriptor).first?.date
         } catch {
             AppLogger.error("Chart years fetch failed", category: AppLogger.data, error: error)
-            return [selectedYear]
+            return nil
         }
     }
 

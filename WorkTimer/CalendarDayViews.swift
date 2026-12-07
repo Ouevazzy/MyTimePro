@@ -27,6 +27,9 @@ struct CalendarPill: View {
     let color: Color
     /// Fond neutre (heures) plutôt que teinté (absences), pour que les absences ressortent.
     var neutralBackground: Bool = false
+    /// Petit symbole avant le texte (« plus » / « minus » pour le solde), en plus de la
+    /// couleur : le dépassement reste lisible sans distinguer le vert du rouge.
+    var symbol: String? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -58,11 +61,19 @@ struct CalendarPill: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
-        Text(text)
+        HStack(spacing: 1) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .imageScale(.small)
+                    .fontWeight(.heavy)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
             .font(.caption2)
             .fontWeight(.semibold)
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
             .foregroundStyle(textColor)
             .padding(.horizontal, 4)
             .padding(.vertical, 2)
@@ -110,9 +121,19 @@ struct ImprovedCalendarCell: View {
             : (reduceTransparency ? Color.primary : DS.Colors.work)
     }
 
+    /// Signe du solde, en plus de la couleur (daltonisme, « Réduire la transparence »).
+    private var balanceSymbol: String? {
+        overtimeSeconds > 0 ? "plus" : overtimeSeconds < 0 ? "minus" : nil
+    }
+
     private var hoursPill: some View {
-        CalendarPill(text: WorkTimeCalculations.formattedHoursTruncated(totalHours), color: balanceColor, neutralBackground: true)
-            .monospacedDigit()
+        CalendarPill(
+            text: WorkTimeCalculations.formattedHoursTruncated(totalHours),
+            color: balanceColor,
+            neutralBackground: true,
+            symbol: balanceSymbol
+        )
+        .monospacedDigit()
     }
 
     private var typeRepresentatives: [WorkDay] {
@@ -241,9 +262,14 @@ struct WorkDayTimelineView: View {
     let onEdit: (WorkDay) -> Void
     let onDelete: (WorkDay) -> Void
 
-    private let hourHeight: CGFloat = 68
-    private let hourLabelWidth: CGFloat = 54
+    // Hauteur d'heure et largeur des libellés suivent la taille du texte, plafonnées
+    // au double pour que la journée reste parcourable aux tailles d'accessibilité.
+    @ScaledMetric(relativeTo: .body) private var scaledHourHeight: CGFloat = 68
+    @ScaledMetric(relativeTo: .caption) private var scaledHourLabelWidth: CGFloat = 54
     private let timelineTopInset: CGFloat = 8
+
+    private var hourHeight: CGFloat { min(scaledHourHeight, 136) }
+    private var hourLabelWidth: CGFloat { min(scaledHourLabelWidth, 108) }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -258,8 +284,11 @@ struct WorkDayTimelineView: View {
                             timelineEvent(workDay)
                         }
 
-                        if calendar.isDateInToday(date) {
-                            currentTimeIndicator
+                        // Seul l'indicateur est redessiné chaque minute, pas la ligne horaire.
+                        TimelineView(.everyMinute) { context in
+                            if calendar.isDate(context.date, inSameDayAs: date) {
+                                currentTimeIndicator(at: context.date)
+                            }
                         }
                     }
                     .frame(height: hourHeight * 24)
@@ -390,6 +419,8 @@ struct WorkDayTimelineView: View {
                         Text(String(format: "%02d:00", hour))
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                             .frame(width: hourLabelWidth, alignment: .trailing)
                             .offset(y: -7)
 
@@ -410,20 +441,38 @@ struct WorkDayTimelineView: View {
         Button {
             onEdit(workDay)
         } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(workDay.type.localizedName)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(timeRange(for: workDay))
-                    .font(.caption.monospacedDigit())
-                HStack(spacing: 8) {
-                    Text(workDay.formattedTotalHours)
-                    if workDay.breakDuration > 0 {
-                        Text("calendar.timeline.break".localized(formatDuration(workDay.breakDuration)))
+            // Bloc court ou grande taille de texte : le contenu complet, puis un texte
+            // réduit, puis seulement l'horaire, selon la hauteur disponible.
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(workDay.type.localizedName)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(timeRange(for: workDay))
+                        .font(.caption.monospacedDigit())
+                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Text(workDay.formattedTotalHours)
+                        if workDay.breakDuration > 0 {
+                            Text("calendar.timeline.break".localized(formatDuration(workDay.breakDuration)))
+                        }
                     }
+                    .font(.caption2)
+                    .lineLimit(1)
                 }
-                .font(.caption2)
-                .lineLimit(1)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(workDay.type.localizedName)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Text(timeRange(for: workDay))
+                        .font(.caption2.monospacedDigit())
+                        .lineLimit(1)
+                }
+
+                Text(timeRange(for: workDay))
+                    .font(.caption2.monospacedDigit())
+                    .lineLimit(1)
             }
             // Couleur du type sur le fond et le liseré : le texte reste en .primary (lisibilité de teal et mint).
             .foregroundStyle(.primary)
@@ -442,6 +491,8 @@ struct WorkDayTimelineView: View {
             }
         }
         .buttonStyle(.plain)
+        // Le bloc peut n'afficher que l'horaire : VoiceOver lit toujours le détail complet.
+        .accessibilityLabel(eventAccessibilityLabel(for: workDay))
         .frame(height: eventHeight(for: workDay))
         .padding(.leading, hourLabelWidth + 14)
         .padding(.trailing, 10)
@@ -461,7 +512,7 @@ struct WorkDayTimelineView: View {
         .accessibilityIdentifier("calendar.timeline-event")
     }
 
-    private var currentTimeIndicator: some View {
+    private func currentTimeIndicator(at now: Date) -> some View {
         HStack(spacing: 0) {
             Circle()
                 .fill(Color.red)
@@ -472,7 +523,7 @@ struct WorkDayTimelineView: View {
         }
         .padding(.leading, hourLabelWidth + 7)
         .padding(.trailing, 8)
-        .offset(y: timelineTopInset + minutesSinceStartOfDay(Date()) / 60 * hourHeight)
+        .offset(y: timelineTopInset + minutesSinceStartOfDay(now) / 60 * hourHeight)
         .accessibilityHidden(true)
     }
 
@@ -502,9 +553,56 @@ struct WorkDayTimelineView: View {
         return "\(start.formatted(date: .omitted, time: .shortened)) – \(end.formatted(date: .omitted, time: .shortened))"
     }
 
+    /// Type, horaire, durée et pause, durées en toutes lettres (« 7 heures et 30 minutes »).
+    private func eventAccessibilityLabel(for workDay: WorkDay) -> String {
+        var parts = [workDay.type.localizedName]
+        if let start = workDay.startTime, let end = workDay.endTime, start <= end {
+            parts.append((start..<end).formatted(date: .omitted, time: .shortened))
+        }
+        parts.append(WorkTimeCalculations.spokenHours(workDay.totalHours))
+        if workDay.breakDuration > 0 {
+            parts.append("calendar.timeline.break".localized(WorkTimeCalculations.spokenSeconds(Int(workDay.breakDuration))))
+        }
+        return parts.joined(separator: ", ")
+    }
+
     /// Pause en heures-minutes, arrondie à la minute (formateur partagé).
     private func formatDuration(_ duration: TimeInterval) -> String {
         WorkTimeCalculations.formattedTimeInterval(duration)
+    }
+}
+
+/// Porte le glissement horizontal de la vue Jour. Le décalage vit ici (@GestureState) :
+/// pendant le geste, seul ce conteneur est réévalué, pas toute la CalendarView, qui ne
+/// reçoit que le changement de jour final.
+struct CalendarDayPager<Content: View>: View {
+    /// -1 : jour précédent (glissement vers la droite) ; 1 : jour suivant.
+    let onSwipe: (Int) -> Void
+    let content: Content
+
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.3, dampingFraction: 0.86)))
+    private var dragOffset: CGFloat = 0
+
+    init(onSwipe: @escaping (Int) -> Void, @ViewBuilder content: () -> Content) {
+        self.onSwipe = onSwipe
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .offset(x: dragOffset)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .updating($dragOffset) { value, state, _ in
+                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                        state = value.translation.width * 0.18
+                    }
+                    .onEnded { value in
+                        guard abs(value.translation.width) > abs(value.translation.height),
+                              abs(value.translation.width) > 50 else { return }
+                        onSwipe(value.translation.width > 0 ? -1 : 1)
+                    }
+            )
     }
 }
 

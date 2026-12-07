@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SyncDetailsView: View {
     @Environment(ModernCloudService.self) private var cloudService
-    @State private var showingResetAlert = false
 
     private func friendlyErrorMessage(from error: Error) -> String {
         let description = error.localizedDescription.lowercased()
@@ -53,34 +52,15 @@ struct SyncDetailsView: View {
                 }
             }
             
-            Section("sync.section.actions".localized) {
-                Button(action: {
-                    Task {
-                        try? await cloudService.sendChanges()
-                    }
-                }) {
-                    Label("sync.syncNow".localized, systemImage: "arrow.triangle.2.circlepath")
-                }
+            // Pas de bouton « Synchroniser » ni « Réinitialiser » : SwiftData synchronise
+            // seul, et la vérification du compte se trouve dans la carte iCloud ci-dessus.
 
-                Button(action: {
-                    showingResetAlert = true
-                }) {
-                    Label("sync.reset".localized, systemImage: "arrow.counterclockwise")
-                        .foregroundStyle(.red)
-                }
-            }
-            
             Section {
                 LabeledContent("sync.diagnostic.cloudkit".localized) {
-                    Label(
-                        cloudService.isCloudKitActive
-                            ? "sync.diagnostic.enabled".localized
-                            : "sync.diagnostic.disabled".localized,
-                        systemImage: cloudService.isCloudKitActive ? "checkmark.circle.fill" : "pause.circle.fill"
-                    )
-                    .labelStyle(.titleAndIcon)
-                    .foregroundStyle(cloudService.isCloudKitActive ? .green : .orange)
-                    .font(.callout)
+                    Label(diagnosticTitle, systemImage: diagnosticIcon)
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(diagnosticColor)
+                        .font(.callout)
                 }
 
                 LabeledContent("sync.diagnostic.environment".localized,
@@ -106,24 +86,32 @@ struct SyncDetailsView: View {
             }
         }
         .navigationTitle("sync.title".localized)
-        .alert("sync.reset.title".localized, isPresented: $showingResetAlert) {
-            Button("action.cancel".localized, role: .cancel) { }
-            Button("sync.reset.confirm".localized, role: .destructive) {
-                Task {
-                    cloudService.initialize()
-                }
-            }
-        } message: {
-            Text("sync.reset.message".localized)
-        }
+    }
+
+    // MARK: - Diagnostic CloudKit
+
+    /// Trois cas : Debug (désactivé), repli local après un échec (indisponible), actif.
+    private var diagnosticTitle: String {
+        if cloudService.isUsingLocalFallback { return "cloud.status.unavailable".localized }
+        return cloudService.isCloudKitActive
+            ? "sync.diagnostic.enabled".localized
+            : "sync.diagnostic.disabled".localized
+    }
+
+    private var diagnosticIcon: String {
+        if cloudService.isUsingLocalFallback { return "xmark.circle.fill" }
+        return cloudService.isCloudKitActive ? "checkmark.circle.fill" : "pause.circle.fill"
+    }
+
+    private var diagnosticColor: Color {
+        if cloudService.isUsingLocalFallback { return .red }
+        return cloudService.isCloudKitActive ? .green : .orange
     }
 }
 
-struct SyncDetailsView_Previews: PreviewProvider {
-    static var previews: some View {
-        NavigationView {
-            SyncDetailsView()
-                .environment(ModernCloudService.shared)
-        }
+#Preview {
+    NavigationStack {
+        SyncDetailsView()
+            .environment(ModernCloudService.shared)
     }
 } 

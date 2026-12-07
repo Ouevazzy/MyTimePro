@@ -23,6 +23,8 @@ class PDFService {
         var showPageNumbers: Bool = true
         var includeSummaryCharts: Bool = true
         var useDecimalHours: Bool = UserSettings.shared.useDecimalHours // Format des heures pour l'export
+        /// Réglages de congés figés avant l'export (nil : lus au début du rendu).
+        var vacationSettings: VacationSettingsSnapshot? = nil
     }
     
     // Structure contenant les statistiques pour les rapports
@@ -40,7 +42,9 @@ class PDFService {
         let vacationStats: (used: Double, remaining: Double, carryIn: Double, annual: Double)
     }
     
-    private var theme: PDFTheme = PDFTheme()
+    // Thème créé seulement si besoin : le thème par défaut lit UserSettings,
+    // ce que l'acteur d'export évite en passant le sien.
+    private var theme: PDFTheme?
     
     private init() {}
     
@@ -52,10 +56,14 @@ class PDFService {
     
     // MARK: - Public Methods
     
-    func generateReport(for date: Date, workDays: [WorkDay], annual: Bool = false, theme: PDFTheme? = nil) -> Data? {
+    /// `vacationHistory` : congés servant au report (par défaut `workDays`).
+    func generateReport(for date: Date, workDays: [WorkDay], annual: Bool = false, theme: PDFTheme? = nil, vacationHistory: [WorkDay]? = nil) -> Data? {
         // Utilise le thème fourni ou celui par défaut
-        let reportTheme = theme ?? self.theme
+        var reportTheme = theme ?? self.theme ?? PDFTheme()
         let calendar = Calendar.current
+        if reportTheme.vacationSettings == nil {
+            reportTheme.vacationSettings = .current(calendar: calendar)
+        }
         
         let title = annual ?
             "pdf.title.annual".localized(String(calendar.component(.year, from: date))) :
@@ -88,7 +96,8 @@ class PDFService {
         }
         return renderer.pdfData { context in
             context.beginPage()
-            let stats = calculateStats(days, for: date, useDecimalHours: reportTheme.useDecimalHours, vacationHistory: workDays)
+            let stats = calculateStats(days, for: date, useDecimalHours: reportTheme.useDecimalHours,
+                                       vacationHistory: vacationHistory ?? workDays, vacationSettings: reportTheme.vacationSettings)
             drawCoverPage(context, pageRect: pageRect, title: title, date: date, stats: stats, totalPages: totalPages, theme: reportTheme)
             var page = 1
             let year = calendar.component(.year, from: date)
@@ -173,7 +182,7 @@ class PDFService {
         drawStatsBox(
             rect: CGRect(x: contentRect.minX + (boxSize.width + boxSpacing) * 2, y: yPosition, width: boxSize.width, height: boxSize.height),
             title: "pdf.bonus".localized,
-            value: UserSettings.shared.formatCurrency(stats.totalBonus),
+            value: currencyText(stats.totalBonus),
             icon: "💰",
             color: theme.secondaryColor
         )
@@ -193,16 +202,16 @@ class PDFService {
         itemY += lineHeight
         
         // Statistiques détaillées de vacances avec report
-        drawStatItem("pdf.summary.vacationUsed".localized, value: "pdf.days.decimal".localized(stats.vacationStats.used), x: contentRect.minX + 20, y: itemY, theme: theme)
+        drawStatItem("pdf.summary.vacationUsed".localized, value: decimalDaysText(stats.vacationStats.used), x: contentRect.minX + 20, y: itemY, theme: theme)
         itemY += lineHeight
         
-        drawStatItem("pdf.summary.vacationAnnual".localized, value: "pdf.days.decimal".localized(stats.vacationStats.annual), x: contentRect.minX + 20, y: itemY, theme: theme)
+        drawStatItem("pdf.summary.vacationAnnual".localized, value: decimalDaysText(stats.vacationStats.annual), x: contentRect.minX + 20, y: itemY, theme: theme)
         itemY += lineHeight
         
-        drawStatItem("pdf.summary.carryIn".localized, value: "pdf.days.decimal".localized(stats.vacationStats.carryIn), x: contentRect.minX + 20, y: itemY, theme: theme)
+        drawStatItem("pdf.summary.carryIn".localized, value: decimalDaysText(stats.vacationStats.carryIn), x: contentRect.minX + 20, y: itemY, theme: theme)
         itemY += lineHeight
         
-        drawStatItem("pdf.summary.vacationRemaining".localized, value: "pdf.days.decimal".localized(stats.vacationStats.remaining), x: contentRect.minX + 20, y: itemY, theme: theme)
+        drawStatItem("pdf.summary.vacationRemaining".localized, value: decimalDaysText(stats.vacationStats.remaining), x: contentRect.minX + 20, y: itemY, theme: theme)
         itemY += lineHeight
         
         drawStatItem("pdf.summary.sickDays".localized, value: daysText(stats.sickDays), x: contentRect.minX + 20, y: itemY, theme: theme)
@@ -216,7 +225,7 @@ class PDFService {
             color: stats.overtimeSeconds >= 0 ? theme.accentColor : theme.negativeColor, theme: theme)
         itemY += lineHeight
         
-        drawStatItem("pdf.summary.totalBonus".localized, value: UserSettings.shared.formatCurrency(stats.totalBonus), x: contentRect.minX + columnWidth, y: itemY, theme: theme)
+        drawStatItem("pdf.summary.totalBonus".localized, value: currencyText(stats.totalBonus), x: contentRect.minX + columnWidth, y: itemY, theme: theme)
         
         // Pied de page
         drawFooter(pageRect: pageRect, pageNumber: 1, totalPages: totalPages, theme: theme)
@@ -258,7 +267,7 @@ class PDFService {
         var yPosition = margins.top + 50
         
         // Statistiques du mois
-        let monthStats = calculateStats(workDays, for: date, useDecimalHours: theme.useDecimalHours)
+        let monthStats = calculateStats(workDays, for: date, useDecimalHours: theme.useDecimalHours, vacationSettings: theme.vacationSettings)
         drawMonthSummary(monthStats, rect: CGRect(x: contentRect.minX, y: yPosition, width: contentRect.width, height: 60), theme: theme)
         
         yPosition += 80
@@ -363,6 +372,7 @@ class PDFService {
         var totalBonus: Double = 0
         
         let dateFormatter = DateFormatter()
+        dateFormatter.locale = reportLocale
         dateFormatter.dateStyle = .medium
         dateFormatter.timeStyle = .none
         
@@ -450,8 +460,8 @@ class PDFService {
                 drawCellText(note, rect: CGRect(x: xPosition, y: yPosition, width: tableWidth * columnWidths[8], height: rowHeight), alignment: .left, font: theme.smallFont, color: theme.textColor)
             }
             
-            // Mettre à jour les totaux
-            if workDay.type == .work {
+            // Mettre à jour les totaux (travail et anciennes formations, comme ailleurs)
+            if workDay.type.countsAsWorkedTime {
                 totalHours += workDay.totalHours
                 totalBonus += workDay.bonusAmount
             }

@@ -182,7 +182,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vérifie les heures : il ne reste aucun temps travaillé"
+            "value" : "Vérifiez les heures : il ne reste aucun temps travaillé"
           }
         },
         "en" : {
@@ -351,6 +351,7 @@
       }
     },
     "watch.days.short" : {
+      "comment" : "Solde de jours de congés (montre) ; même abréviation que time.days.short de l'app",
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
@@ -368,13 +369,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%.1f T"
+            "value" : "%.1f Tg."
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%.1f T"
+            "value" : "%.1f Tg."
           }
         }
       }
@@ -785,6 +786,36 @@
         }
       }
     },
+    "watch.timer.clockOut" : {
+      "comment" : "Libellé VoiceOver du bouton stop du chrono sur la montre (enregistre la journée)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pointer le départ"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clock out"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstempeln"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausstempeln"
+          }
+        }
+      }
+    },
     "watch.timer.offline" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -839,6 +870,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
+          }
+        }
+      }
+    },
+    "watch.timer.resume" : {
+      "comment" : "Libellé VoiceOver du bouton Reprendre (icône lecture) du chrono sur la montre",
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resume"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsetzen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsetzen"
           }
         }
       }

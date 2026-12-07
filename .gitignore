@@ -10,6 +10,13 @@ DerivedData/
 
 # Local automation / app-store secrets
 AuthKey_*.p8
+*.p12
+*.cer
+*.mobileprovision
+.env
+*.xcarchive
+ExportOptions*.plist
+*.storekit-backup
 
 # Local agent and vector databases
 .codex/
@@ -20,3 +27,6 @@ ruvector.db
 
 # Simulator captures
 Simulator Screenshot*.png
+
+# Generated images
+generated_images/

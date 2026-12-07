@@ -16,7 +16,9 @@ struct WatchAddDayView: View {
     @State private var breakMinutes = 60
     @State private var type: WatchDayType = .work
     @State private var bonus = 0
-
+    /// Les dernières heures de l'iPhone ne remplacent les valeurs qu'une fois,
+    /// pour ne pas écraser une saisie en cours au retour sur l'onglet.
+    @State private var didPrefill = false
 
     private var isValid: Bool {
         guard type.isWork else { return true }
@@ -64,6 +66,32 @@ struct WatchAddDayView: View {
             }
         }
         .navigationTitle("watch.tab.add".loc)
+        .onAppear(perform: prefillWithLastTimes)
+    }
+
+    /// Reprend les dernières heures saisies sur l'iPhone (début, fin, pause),
+    /// comme le formulaire de l'iPhone ; sans elles, 8h-17h et 1 h restent.
+    private func prefillWithLastTimes() {
+        // Rien reçu de l'iPhone pour l'instant : on réessaiera au prochain affichage.
+        guard !didPrefill, link.lastStartMinutes != nil || link.lastBreakSeconds != nil else { return }
+        didPrefill = true
+        let calendar = Calendar.current
+        let today = Date()
+        if let minutes = link.lastStartMinutes, let time = clockTime(minutes: minutes, on: today, calendar: calendar) {
+            startTime = time
+        }
+        if let minutes = link.lastEndMinutes, let time = clockTime(minutes: minutes, on: today, calendar: calendar) {
+            endTime = time
+        }
+        if let seconds = link.lastBreakSeconds, seconds >= 0 {
+            // Minute exacte, dans les bornes du Stepper.
+            breakMinutes = min(max(Int((seconds / 60).rounded()), 0), 480)
+        }
+    }
+
+    private func clockTime(minutes: Int, on day: Date, calendar: Calendar) -> Date? {
+        guard (0..<24 * 60).contains(minutes) else { return nil }
+        return calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: day)
     }
 
     private func save() {

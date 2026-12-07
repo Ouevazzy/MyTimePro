@@ -69,6 +69,8 @@ struct WatchTimerView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.orange)
+                // Icône seule : VoiceOver annonce l'action réelle (mêmes libellés que le widget).
+                .accessibilityLabel((link.timerPaused ? "watch.timer.resume" : "watch.timer.pause").loc)
 
                 Button {
                     link.stopTimer()
@@ -78,6 +80,7 @@ struct WatchTimerView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
+                .accessibilityLabel("watch.timer.clockOut".loc)
             }
 
             if !link.isReachable {

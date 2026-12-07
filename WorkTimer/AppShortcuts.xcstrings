@@ -175,13 +175,13 @@
         }
       }
     },
-    "Combien de congés me reste avec ${applicationName}" : {
+    "Combien de congés il me reste avec ${applicationName}" : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Combien de congés me reste avec ${applicationName}"
+            "value" : "Combien de congés il me reste avec ${applicationName}"
           }
         },
         "en" : {

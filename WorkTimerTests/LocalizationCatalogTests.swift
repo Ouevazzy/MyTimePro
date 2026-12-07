@@ -49,6 +49,71 @@ struct LocalizationCatalogTests {
         #expect(try strings("Localizable", "de-CH")["workDayType.vacation"] == "Ferien")
     }
 
+    // MARK: - Catalogues du widget et de la montre
+
+    /// Catalogues des autres cibles, lus depuis le dépôt : leurs bundles ne
+    /// sont pas accessibles depuis l'hôte de test de l'app.
+    private static let extensionCatalogs = [
+        "WorkTimerWidget/Localizable.xcstrings",
+        "WorkTimerWatch/Localizable.xcstrings"
+    ]
+
+    /// Valeurs du catalogue par clé puis par langue.
+    private func catalog(_ path: String) throws -> [String: [String: String]] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(path)
+        let data = try Data(contentsOf: url)
+        let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let entries = try #require(root["strings"] as? [String: Any])
+        var result: [String: [String: String]] = [:]
+        for (key, entry) in entries {
+            let localizations = (entry as? [String: Any])?["localizations"] as? [String: Any] ?? [:]
+            var values: [String: String] = [:]
+            for (language, localization) in localizations {
+                let unit = (localization as? [String: Any])?["stringUnit"] as? [String: Any]
+                values[language] = unit?["value"] as? String
+            }
+            result[key] = values
+        }
+        return result
+    }
+
+    @Test("Widget et montre : langue complète", arguments: extensionCatalogs)
+    func extensionCatalogIsComplete(path: String) throws {
+        let entries = try catalog(path)
+        #expect(!entries.isEmpty)
+        for (key, values) in entries {
+            // Le français est la langue source : sans traduction, la clé fait foi.
+            let reference = values["fr"] ?? key
+            for language in Self.languages {
+                let value = values[language] ?? ""
+                #expect(!value.isEmpty, "Vide : \(key) (\(language))")
+                #expect(arguments(in: reference) == arguments(in: value),
+                        "Arguments différents : \(key) (\(language))")
+            }
+        }
+    }
+
+    @Test("Widget et montre : pas de ß, vocabulaire suisse", arguments: extensionCatalogs)
+    func extensionSwissGerman(path: String) throws {
+        for (key, values) in try catalog(path) {
+            let value = values["de-CH"] ?? ""
+            #expect(!value.contains("ß"), "\(key)")
+            #expect(!value.contains("Urlaub"), "\(key)")
+        }
+    }
+
+    @Test("Widget et montre : même abréviation des jours que l'app", arguments: ["de", "de-CH"])
+    func dayAbbreviationMatchesApp(language: String) throws {
+        let appAbbreviation = try #require(try strings("Localizable", language)["time.days.short"])
+        let widget = try #require(try catalog(Self.extensionCatalogs[0])["widget.days.short"]?[language])
+        let watch = try #require(try catalog(Self.extensionCatalogs[1])["watch.days.short"]?[language])
+        #expect(widget.hasSuffix(" \(appAbbreviation)"))
+        #expect(watch.hasSuffix(" \(appAbbreviation)"))
+    }
+
     @Test("Pluriel de la suppression", arguments: [
         ("fr", "1 journée ?", "3 journées ?"), ("en", "1 day?", "3 days?"),
         ("de", "1 Tag ", "3 Tage "), ("de-CH", "1 Tag ", "3 Tage ")

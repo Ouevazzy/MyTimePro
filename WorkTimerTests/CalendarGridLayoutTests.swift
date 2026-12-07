@@ -33,8 +33,17 @@ struct CalendarGridLayoutTests {
         let symbols = CalendarGridLayout.weekdaySymbols(for: calendar)
 
         #expect(symbols.count == 7)
-        #expect(symbols.first == calendar.shortWeekdaySymbols[1].lowercased())
-        #expect(symbols.last == calendar.shortWeekdaySymbols[0].lowercased())
+        #expect(symbols.first == calendar.shortStandaloneWeekdaySymbols[1])
+        #expect(symbols.last == calendar.shortStandaloneWeekdaySymbols[0])
+    }
+
+    @Test("En allemand, les jours gardent leur majuscule")
+    func weekdaySymbolsKeepGermanCapitalization() {
+        var calendar = makeCalendar(firstWeekday: 2)
+        calendar.locale = Locale(identifier: "de_CH")
+        let symbols = CalendarGridLayout.weekdaySymbols(for: calendar)
+
+        #expect(symbols.first?.first?.isUppercase == true)
     }
 
     @Test("La grille mensuelle aligne un dimanche en derniere colonne quand la semaine commence lundi")

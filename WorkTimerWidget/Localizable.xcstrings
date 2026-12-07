@@ -352,6 +352,7 @@
       }
     },
     "widget.days.short" : {
+      "comment" : "Solde de jours de congés (widget) ; même abréviation que time.days.short de l'app",
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
@@ -369,13 +370,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%.1f T"
+            "value" : "%.1f Tg."
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%.1f T"
+            "value" : "%.1f Tg."
           }
         }
       }

@@ -345,7 +345,7 @@ extension WorkDay {
         }
     }
 
-    /// Supprime les entrées fantômes : WorkDay de type travail avec 0h et sans horaires.
+    /// Supprime les entrées fantômes : WorkDay de type travail avec 0h, sans horaires et sans note.
     /// Source unique partagée par le nettoyage au lancement et la tâche d'arrière-plan.
     /// Retourne le nombre d'entrées supprimées.
     @discardableResult
@@ -356,8 +356,10 @@ extension WorkDay {
             $0.totalHours == 0 && $0.typeRawValue == workType
         }
         let candidates = try context.fetch(FetchDescriptor<WorkDay>(predicate: predicate))
-        // Filtrage supplémentaire en mémoire : seules les entrées sans horaire de début.
-        let ghosts = candidates.filter { $0.startTime == nil }
+        // Filtrage supplémentaire en mémoire : seules les entrées sans horaire de début
+        // et sans note. Une note saisie est une donnée de l'utilisateur : on ne la
+        // supprime jamais, car la suppression se propagerait à tous ses appareils.
+        let ghosts = candidates.filter { $0.startTime == nil && ($0.note ?? "").isEmpty }
         guard !ghosts.isEmpty else { return 0 }
         for ghost in ghosts { context.delete(ghost) }
         try context.save()

@@ -11,7 +11,6 @@ private struct CalendarLoadIdentity: Hashable {
 
 struct CalendarView: View {
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Binding private var focusedDate: Date?
 
@@ -24,16 +23,15 @@ struct CalendarView: View {
 
     // Gestion des feuilles modales
     @State private var showingAddWorkDay = false
-    // ✅ .sheet(item:) : le WorkDay à éditer est capturé au moment du tap,
-    // plus de risque de feuille vide si selectedWorkDay change entre-temps.
+    // ✅ .sheet(item:) : le WorkDay à éditer est capturé au moment du tap.
     @State private var editingWorkDay: WorkDay?
-    @State private var selectedWorkDay: WorkDay?
     @State private var workDayPendingDeletion: WorkDay?
     @State private var showingDatePicker = false
     
     // Animation du mois
     @State private var slideDirection: SlideDirection = .none
-    @State private var dragOffset: CGFloat = 0
+    // Le décalage du glissement de la vue Jour vit dans CalendarDayPager (@GestureState) :
+    // le geste ne réévalue plus toute la CalendarView à chaque image.
 
     // Nouvelles optimisations
     @State private var workDaysByDate: [Date: [WorkDay]] = [:]  // Lookup O(1), plusieurs entrées par date
@@ -52,15 +50,12 @@ struct CalendarView: View {
     
     // Valeurs calculées
     private let calendar = CalendarGridLayout.displayCalendar
-    private let columns = Array(repeating: GridItem(.flexible()), count: 7)
     
     // Constantes d'animation
     private enum SlideDirection {
         case none, left, right
     }
 
-    // Animation de transition entre les mois
-    @Namespace private var monthTransition
     private let addWorkDayTip = CalendarAddWorkDayTip()
 
     init(focusedDate: Binding<Date?> = .constant(nil)) {
@@ -80,18 +75,6 @@ struct CalendarView: View {
     }
     
     // MARK: - Computed Properties
-    private var isSelectedDateToday: Bool {
-        calendar.isDateInToday(selectedDate)
-    }
-    
-    private var isDisplayedMonthCurrent: Bool {
-        calendar.isDate(displayDate, equalTo: Date(), toGranularity: .month)
-    }
-
-    private var visibleMonthSlots: [CalendarMonthSlot] {
-        CalendarGridLayout.monthSlots(for: displayDate, calendar: calendar)
-    }
-
     private var visibleWeekDates: [Date] {
         CalendarGridLayout.weekDates(for: displayDate, calendar: calendar)
     }
@@ -99,7 +82,6 @@ struct CalendarView: View {
     // MARK: - Body
     var body: some View {
         VStack(spacing: 0) {
-            calendarTopBar
             calendarModePicker
 
             if calendarViewMode == .month {
@@ -110,15 +92,21 @@ struct CalendarView: View {
                 Group {
                     switch calendarViewMode {
                     case .year:
-                        yearCalendarView
-                            .transition(.scale(scale: 0.94).combined(with: .opacity))
+                        CalendarYearView(
+                            selectedDate: selectedDate,
+                            displayDate: displayDate,
+                            calendar: calendar,
+                            onSelectMonth: openMonth(_:)
+                        )
+                        .transition(.scale(scale: 0.94).combined(with: .opacity))
                     case .month:
                         monthCalendarView
                             .transition(.scale(scale: 1.04).combined(with: .opacity))
                     case .week:
-                        dayCalendarView
-                            .transition(slideTransition(for: slideDirection))
-                            .offset(x: dragOffset)
+                        CalendarDayPager(onSwipe: swipeDay(by:)) {
+                            dayCalendarView
+                        }
+                        .transition(slideTransition(for: slideDirection))
                     }
                 }
                 .animation(.spring(response: 0.34, dampingFraction: 0.88), value: calendarViewMode)
@@ -160,13 +148,28 @@ struct CalendarView: View {
                     .background(Color(.systemGroupedBackground))
             }
         }
-            .toolbar(.hidden, for: .navigationBar)
+            // Barre de navigation visible, comme les autres onglets : retour à l'année
+            // ou au mois à gauche, options puis le « + » commun à droite.
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if calendarViewMode != .year {
+                    ToolbarItem(placement: .topBarLeading) {
+                        leadingCalendarControl
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    calendarViewMenu
+                }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                ToolbarItem(placement: .primaryAction) {
+                    calendarAddButton
+                }
+            }
             .sensoryFeedback(.selection, trigger: calendarViewMode)
             .sensoryFeedback(.selection, trigger: selectedDate)
             // Léger retour haptique quand un nouveau mois devient visible (façon Calendrier Apple)
             .sensoryFeedback(.impact(weight: .light), trigger: displayDate)
             .onAppear {
-                Analytics.shared.logScreenView("calendar")
                 applyFocusedDateIfNeeded()
             }
             .sheet(isPresented: $showingAddWorkDay, onDismiss: {
@@ -238,9 +241,6 @@ struct CalendarView: View {
                         slideDirection = .none
                     }
                 }
-                
-                // Chercher un WorkDay pour la date sélectionnée
-                selectedWorkDay = findWorkDay(for: normalizedDate)
             }
             // Saisie, suppression, jours fériés ou import iCloud : relecture (lecture seule).
             .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
@@ -272,7 +272,7 @@ struct CalendarView: View {
         let holiday = selectedHoliday
         let importer = SwissHolidayImporter(context: modelContext)
         let addable = holiday.flatMap { entries.isEmpty && importer.canAdd($0) ? $0 : nil }
-        return CalendarSelectionPreview(
+        return CalendarDaySummary(
             date: selectedDate,
             entries: entries,
             holiday: holiday,
@@ -289,27 +289,9 @@ struct CalendarView: View {
         )
     }
 
-    private var calendarTopBar: some View {
-        HStack(spacing: DS.Spacing.sm) {
-            leadingCalendarControl
-            Spacer(minLength: DS.Spacing.sm)
-            calendarViewMenu
-            calendarAddButton
-        }
-        .padding(.horizontal)
-        .padding(.vertical, DS.Spacing.xs)
-    }
-
     private var calendarAddButton: some View {
-        Button(action: beginAddingWorkDay) {
-            Image(systemName: "plus")
-                .font(.title3.weight(.medium))
-                .frame(width: 36, height: 36)
-        }
-        .buttonStyle(.glass)
-        .accessibilityLabel("action.add".localized)
-        .accessibilityIdentifier("calendar.add")
-        .popoverTip(addWorkDayTip, arrowEdge: .top)
+        AddWorkDayButton(accessibilityIdentifier: "calendar.add", action: beginAddingWorkDay)
+            .popoverTip(addWorkDayTip, arrowEdge: .top)
     }
 
     private var calendarModePicker: some View {
@@ -353,31 +335,30 @@ struct CalendarView: View {
     private var leadingCalendarControl: some View {
         switch calendarViewMode {
         case .year:
-            Color.clear
-                .frame(width: 1, height: 44)
-                .accessibilityHidden(true)
+            EmptyView()
         case .month:
             Button(action: openYearOverview) {
-                Label(displayDate.formatted(.dateTime.year()), systemImage: "chevron.left")
-                    .font(.headline)
-                    .padding(.horizontal, 4)
-                    .frame(minHeight: 44)
+                backLabel(displayDate.formatted(.dateTime.year()))
             }
-            .buttonStyle(.glass)
             .accessibilityLabel("calendar.yearOverview".localized)
             .accessibilityIdentifier("calendar.year-overview")
         case .week:
             Button {
                 openMonth(selectedDate)
             } label: {
-                Label(selectedDate.formatted(.dateTime.month(.wide)).capitalized, systemImage: "chevron.left")
-                    .font(.headline)
-                    .padding(.horizontal, 4)
-                    .frame(minHeight: 44)
+                backLabel(selectedDate.formatted(.dateTime.month(.wide)).capitalized)
             }
-            .buttonStyle(.glass)
             .accessibilityLabel("calendar.backToMonth".localized)
             .accessibilityIdentifier("calendar.back-to-month")
+        }
+    }
+
+    /// Chevron et texte visibles : un Label n'afficherait que l'icône dans la barre.
+    private func backLabel(_ title: String) -> some View {
+        HStack(spacing: DS.Spacing.xs) {
+            Image(systemName: "chevron.left")
+                .fontWeight(.semibold)
+            Text(title)
         }
     }
 
@@ -400,10 +381,7 @@ struct CalendarView: View {
             }
         } label: {
             Image(systemName: "slider.horizontal.3")
-                .font(.title3)
-                .frame(width: 36, height: 36)
         }
-        .buttonStyle(.glass)
         .accessibilityLabel("calendar.options".localized)
         .accessibilityIdentifier("calendar.mode")
     }
@@ -441,242 +419,60 @@ struct CalendarView: View {
         .padding(.vertical, 8)
     }
 
-    private static let continuousYearsCache: [Int] = {
-        let currentYear = CalendarGridLayout.displayCalendar.component(.year, from: Date())
-        return Array((currentYear - 10)...(currentYear + 10))
-    }()
-
-    private var yearCalendarView: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: DS.Spacing.xl) {
-                    ForEach(Self.continuousYearsCache, id: \.self) { year in
-                        YearSectionView(
-                            year: year,
-                            selectedDate: selectedDate,
-                            today: calendar.startOfDay(for: Date()),
-                            calendar: calendar,
-                            onSelectMonth: openMonth(_:)
-                        )
-                        .id(year)
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, DS.Spacing.md)
-            }
-            .scrollIndicators(.hidden)
-            .task {
-                try? await Task.sleep(for: .milliseconds(40))
-                guard !Task.isCancelled else { return }
-                proxy.scrollTo(calendar.component(.year, from: displayDate), anchor: .top)
-            }
-            .onChange(of: displayDate) { _, newValue in
-                withAnimation(DS.Animation.navigation) {
-                    proxy.scrollTo(calendar.component(.year, from: newValue), anchor: .top)
-                }
-            }
-        }
-        .accessibilityIdentifier("calendar.year-view")
-    }
-    
-    /// Plage de mois pour le scroll continu : ±10 ans autour du mois courant.
-    /// ✅ Calculée une seule fois (241 appels Calendar) au lieu de à chaque render.
-    private static let continuousMonthsCache: [Date] = {
-        let calendar = CalendarGridLayout.displayCalendar
-        let base = CalendarGridLayout.monthDisplayDate(for: Date(), calendar: calendar)
-        return (-120...120).compactMap { calendar.date(byAdding: .month, value: $0, to: base) }
-    }()
-
-    private var continuousMonths: [Date] { Self.continuousMonthsCache }
-
-    // Vue du calendrier mensuel — scroll vertical continu entre les mois (façon Calendrier Apple)
+    /// Vue Mois (CalendarMonthView) branchée sur l'état et les actions du calendrier.
     private var monthCalendarView: some View {
-        let today = calendar.startOfDay(for: Date())
-
-        return ScrollView {
-            LazyVStack(spacing: DS.Spacing.md) {
-                ForEach(continuousMonths, id: \.self) { month in
-                    // ✅ Vue Equatable : un mois n'est re-rendu que si sa sélection,
-                    // ses données ou ses réglages changent — pas à chaque tick de scroll.
-                    MonthSectionView(
-                        month: month,
-                        slots: CalendarGridLayout.cachedMonthSlots(for: month, calendar: calendar),
-                        selectedDate: calendar.isDate(selectedDate, equalTo: month, toGranularity: .month) ? selectedDate : nil,
-                        today: today,
-                        showWeekNumbers: showWeekNumbers,
-                        eventDisplayMode: eventDisplayMode,
-                        workDaysVersion: workDaysVersion,
-                        holidayRegion: UserSettings.shared.activeHolidayRegion,
-                        calendar: calendar,
-                        findWorkDays: findWorkDays(for:),
-                        onSelect: { date, workDay in
-                            withAnimation(DS.Animation.micro) {
-                                selectDate(date, workDay: workDay)
-                            }
-                        },
-                        onEdit: { workDay in
-                            selectDate(workDay.date, workDay: workDay)
-                            editingWorkDay = workDay
-                        },
-                        onDelete: { workDay in
-                            workDayPendingDeletion = workDay
-                        },
-                        onAdd: { date in
-                            selectDate(date)
-                            showingAddWorkDay = true
-                        }
-                    )
-                    .equatable()
-                    .id(month)
-                }
+        CalendarMonthView(
+            selectedDate: selectedDate,
+            displayDate: $displayDate,
+            scrolledMonth: $scrolledMonth,
+            calendarViewMode: calendarViewMode,
+            preferredDayOfMonth: preferredDayOfMonth,
+            showWeekNumbers: showWeekNumbers,
+            eventDisplayMode: eventDisplayMode,
+            workDaysVersion: workDaysVersion,
+            calendar: calendar,
+            findWorkDays: findWorkDays(for:),
+            onSelectDate: { date, updatePreferredDay in
+                selectDate(date, updatePreferredDay: updatePreferredDay)
+            },
+            onEdit: { workDay in
+                selectDate(workDay.date)
+                editingWorkDay = workDay
+            },
+            onDelete: { workDay in
+                workDayPendingDeletion = workDay
+            },
+            onAdd: { date in
+                selectDate(date)
+                showingAddWorkDay = true
             }
-            .scrollTargetLayout()
-        }
-        .scrollPosition(id: $scrolledMonth, anchor: .top)
-        .scrollIndicators(.hidden)
-        .task {
-            // Le positionnement initial de scrollPosition dérive avec des hauteurs
-            // de sections variables : on re-cible le mois affiché après le premier layout.
-            // ✅ .task est annulé automatiquement si la vue disparaît (vs asyncAfter).
-            let target = CalendarGridLayout.monthDisplayDate(for: displayDate, calendar: calendar)
-            scrolledMonth = nil
-            try? await Task.sleep(for: .milliseconds(50))
-            guard !Task.isCancelled else { return }
-            scrolledMonth = target
-        }
-        .onChange(of: scrolledMonth) { _, newValue in
-            // Le mois visible en haut pilote le titre et le chargement des données
-            guard let newValue,
-                  !calendar.isDate(newValue, equalTo: displayDate, toGranularity: .month) else { return }
-            displayDate = newValue
-        }
-        .onChange(of: displayDate) { _, newValue in
-            // Navigation externe (chevrons, date picker, Siri, Aujourd'hui) → scroll
-            guard calendarViewMode == .month else { return }
-            let target = CalendarGridLayout.monthDisplayDate(for: newValue, calendar: calendar)
-            guard scrolledMonth != target else { return }
-            withAnimation(DS.Animation.navigation) { scrolledMonth = target }
-        }
-        .onScrollPhaseChange { _, newPhase in
-            guard newPhase == .idle,
-                  let scrolledMonth,
-                  !calendar.isDate(selectedDate, equalTo: scrolledMonth, toGranularity: .month),
-                  let navigation = CalendarGridLayout.monthNavigation(
-                    from: scrolledMonth,
-                    preferredDay: preferredDayOfMonth,
-                    by: 0,
-                    calendar: calendar
-                  ) else { return }
-
-            withAnimation(DS.Animation.micro) {
-                selectDate(navigation.selectedDate, updatePreferredDay: false)
-            }
-        }
+        )
     }
 
-    /// Vue Jour : bandeau hebdomadaire, puis véritable ligne horaire.
+    /// Vue Jour (CalendarDayModeView) : bandeau hebdomadaire, puis véritable ligne horaire.
     private var dayCalendarView: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(visibleWeekDates, id: \.self) { date in
-                    let workDay = findWorkDay(for: date)
-                    Button {
-                        withAnimation(DS.Animation.micro) {
-                            selectDate(date, workDay: workDay)
-                            displayDate = date
-                        }
-                    } label: {
-                        VStack(spacing: 6) {
-                            Text(date.formatted(.dateTime.weekday(.narrow)))
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(calendar.isDateInWeekend(date) ? .tertiary : .secondary)
-
-                            ZStack {
-                                if calendar.isDate(date, inSameDayAs: selectedDate) {
-                                    Circle().fill(Color.primary)
-                                } else if calendar.isDateInToday(date) {
-                                    Circle().fill(Color.blue)
-                                }
-
-                                Text(String(calendar.component(.day, from: date)))
-                                    .font(.body.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(
-                                        calendar.isDate(date, inSameDayAs: selectedDate)
-                                            ? Color(.systemBackground)
-                                            : calendar.isDateInToday(date) ? .white : .primary
-                                    )
-                            }
-                            .frame(width: 36, height: 36)
-
-                            Circle()
-                                .fill(workDay?.type.color ?? .clear)
-                                .frame(width: 5, height: 5)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("calendar-day-\(dateIdentity(for: date))")
-                    .accessibilityLabel(accessibilityLabel(for: date, workDay: workDay))
-                }
-            }
-            .padding(.horizontal, DS.Spacing.sm)
-            .padding(.vertical, DS.Spacing.xs)
-
-            Divider()
-
-            HStack(alignment: .firstTextBaseline) {
-                Text("calendar.week.short".localized(calendar.component(.weekOfYear, from: selectedDate)))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(formatDate(selectedDate))
-                        .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    if let selectedHoliday {
-                        Label(selectedHoliday.title, systemImage: "star")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .padding(.horizontal)
-            .padding(.vertical, DS.Spacing.sm)
-
-            Divider()
-
-            WorkDayTimelineView(
-                date: selectedDate,
-                workDays: findWorkDays(for: selectedDate),
-                calendar: calendar,
-                onAdd: beginAddingWorkDay,
-                onEdit: { workDay in editingWorkDay = workDay },
-                onDelete: { workDay in workDayPendingDeletion = workDay }
-            )
-        }
-        .id("day-\(dateIdentity(for: selectedDate))")
-        .accessibilityIdentifier("calendar.day-view")
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 18)
-                .onChanged { value in
-                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                    dragOffset = value.translation.width * 0.18
-                }
-                .onEnded { value in
-                    defer { dragOffset = 0 }
-                    guard abs(value.translation.width) > abs(value.translation.height),
-                          abs(value.translation.width) > 50 else { return }
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
-                        slideDirection = value.translation.width > 0 ? .right : .left
-                        shiftDay(by: value.translation.width > 0 ? -1 : 1)
-                    }
-                }
+        CalendarDayModeView(
+            selectedDate: selectedDate,
+            weekDates: visibleWeekDates,
+            holiday: selectedHoliday,
+            calendar: calendar,
+            findWorkDays: findWorkDays(for:),
+            onSelectDay: { date in
+                selectDate(date)
+                displayDate = date
+            },
+            onAdd: beginAddingWorkDay,
+            onEdit: { workDay in editingWorkDay = workDay },
+            onDelete: { workDay in workDayPendingDeletion = workDay }
         )
+    }
+
+    /// Fin du glissement de la vue Jour (CalendarDayPager) : -1 jour précédent, 1 jour suivant.
+    private func swipeDay(by offset: Int) {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+            slideDirection = offset < 0 ? .right : .left
+            shiftDay(by: offset)
+        }
     }
 
     // MARK: - Transitions
@@ -692,7 +488,7 @@ struct CalendarView: View {
 
     // MARK: - Méthodes d'optimisation
 
-    // ✅ FetchDescriptor ciblé sur la période visible.
+    // Lecture déléguée à CalendarDataLoader ; le cache et la révision restent ici.
     @MainActor
     private func updateDisplayedWorkDays() async {
         let currentMode = calendarViewMode
@@ -709,7 +505,12 @@ struct CalendarView: View {
         // dernier fetch (±2 mois) → pas de re-fetch à chaque mois scrollé.
         if currentDataRevision == loadedRevision,
            let loaded = loadedInterval,
-           let needed = neededInterval(mode: currentMode, displayDate: currentDisplayDate, weekDates: currentWeekDates),
+           let needed = CalendarDataLoader.neededInterval(
+               mode: currentMode,
+               displayDate: currentDisplayDate,
+               weekDates: currentWeekDates,
+               calendar: calendar
+           ),
            loaded.start <= needed.start, loaded.end >= needed.end {
             return
         }
@@ -717,66 +518,13 @@ struct CalendarView: View {
         isFiltering = true
         defer { isFiltering = false }
 
-        // ✅ Fetch ciblé avec prédicat SQL — ne charge QUE les jours de la période visible
-        var relevantWorkDays: [WorkDay] = []
-        var fetchedInterval: DateInterval?
-        do {
-            if currentMode == .month,
-               let interval = calendar.dateInterval(of: .month, for: currentDisplayDate),
-               // Scroll continu : précharge ±2 mois autour du mois visible
-               let start = calendar.date(byAdding: .month, value: -2, to: interval.start),
-               let end = calendar.date(byAdding: .month, value: 2, to: interval.end) {
-                fetchedInterval = DateInterval(start: start, end: end)
-                var descriptor = FetchDescriptor<WorkDay>(
-                    predicate: #Predicate<WorkDay> {
-                        $0.date >= start &&
-                        $0.date < end &&
-                        !$0.isDeleted
-                    },
-                    sortBy: [SortDescriptor(\.date)]
-                )
-                descriptor.propertiesToFetch = [
-                    \.id, \.date, \.typeRawValue, \.totalHours,
-                    \.overtimeSeconds, \.bonusAmount, \.note,
-                    \.startTime, \.endTime, \.isDeleted, \.modifiedAt
-                ]
-                relevantWorkDays = try modelContext.fetch(descriptor)
-
-            } else if currentMode == .week,
-                      let firstDay = currentWeekDates.first,
-                      let lastDay = currentWeekDates.last,
-                      let end = calendar.date(byAdding: .day, value: 1, to: lastDay) {
-                fetchedInterval = DateInterval(start: firstDay, end: end)
-                var descriptor = FetchDescriptor<WorkDay>(
-                    predicate: #Predicate<WorkDay> {
-                        $0.date >= firstDay &&
-                        $0.date < end &&
-                        !$0.isDeleted
-                    },
-                    sortBy: [SortDescriptor(\.date)]
-                )
-                descriptor.propertiesToFetch = [
-                    \.id, \.date, \.typeRawValue, \.totalHours,
-                    \.overtimeSeconds, \.bonusAmount, \.note,
-                    \.startTime, \.endTime, \.isDeleted, \.modifiedAt
-                ]
-                relevantWorkDays = try modelContext.fetch(descriptor)
-            }
-        } catch {
-            AppLogger.error("Calendar fetch failed", category: AppLogger.general, error: error)
-        }
-
-        // Pré-construire le dictionnaire pour lookup O(1) au lieu de O(n) par cellule
-        var lookup: [Date: [WorkDay]] = [:]
-        for wd in relevantWorkDays {
-            let key = calendar.startOfDay(for: wd.date)
-            lookup[key, default: []].append(wd)
-        }
-        for key in lookup.keys {
-            lookup[key]?.sort {
-                ($0.startTime ?? $0.createdAt) < ($1.startTime ?? $1.createdAt)
-            }
-        }
+        let result = CalendarDataLoader.load(
+            mode: currentMode,
+            displayDate: currentDisplayDate,
+            weekDates: currentWeekDates,
+            calendar: calendar,
+            modelContext: modelContext
+        )
 
         guard !Task.isCancelled,
               currentMode == calendarViewMode,
@@ -784,79 +532,12 @@ struct CalendarView: View {
               calendar.isDate(currentDisplayDate, inSameDayAs: displayDate)
         else { return }
 
-        workDaysByDate = lookup
+        workDaysByDate = result.workDaysByDate
         workDaysVersion += 1
-        loadedInterval = fetchedInterval
+        loadedInterval = result.interval
         loadedRevision = currentDataRevision
-        selectedWorkDay = findWorkDay(for: selectedDate)
-    }
-
-    /// Période minimale que le cache doit couvrir pour éviter un re-fetch.
-    private func neededInterval(mode: CalendarViewMode, displayDate: Date, weekDates: [Date]) -> DateInterval? {
-        switch mode {
-        case .year:
-            return nil
-        case .month:
-            guard let interval = calendar.dateInterval(of: .month, for: displayDate),
-                  let start = calendar.date(byAdding: .month, value: -1, to: interval.start),
-                  let end = calendar.date(byAdding: .month, value: 1, to: interval.end) else {
-                return nil
-            }
-            return DateInterval(start: start, end: end)
-        case .week:
-            guard let firstDay = weekDates.first,
-                  let lastDay = weekDates.last,
-                  let end = calendar.date(byAdding: .day, value: 1, to: lastDay) else {
-                return nil
-            }
-            return DateInterval(start: firstDay, end: end)
-        }
     }
     
-    /// Génère un identifiant unique pour une semaine
-    private func weekIdentifier(for date: Date) -> String {
-        let components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
-        return "\(components.yearForWeekOfYear ?? 0)-\(components.weekOfYear ?? 0)"
-    }
-    
-    /// Navigation vers le mois précédent ou suivant
-    private func shiftMonth(by offset: Int) {
-        if let navigation = CalendarGridLayout.monthNavigation(
-            from: displayDate,
-            preferredDay: preferredDayOfMonth,
-            by: offset,
-            calendar: calendar
-        ) {
-            displayDate = navigation.displayDate
-            selectDate(navigation.selectedDate, updatePreferredDay: false)
-        }
-    }
-    
-    /// Navigation vers la semaine précédente ou suivante
-    private func shiftWeek(by offset: Int) {
-        let selectedWeekIndex = visibleWeekDates.firstIndex {
-            calendar.isDate($0, inSameDayAs: selectedDate)
-        } ?? 0
-
-        if let rawNewDate = calendar.date(byAdding: .weekOfYear, value: offset, to: displayDate) {
-            let newDate = calendar.startOfDay(for: rawNewDate)
-            displayDate = newDate
-            
-            // Si la date sélectionnée n'est pas dans la nouvelle semaine, la réinitialiser
-            let weekDates = CalendarGridLayout.weekDates(for: newDate, calendar: calendar)
-            guard let firstDay = weekDates.first, let lastDay = weekDates.last else { return }
-            let selectedDay = calendar.startOfDay(for: selectedDate)
-
-            if selectedDay < firstDay || selectedDay > lastDay {
-                // Sélectionner le même jour de la semaine dans la nouvelle semaine
-                let clampedIndex = min(selectedWeekIndex, weekDates.count - 1)
-                if weekDates.indices.contains(clampedIndex) {
-                    selectDate(weekDates[clampedIndex])
-                }
-            }
-        }
-    }
-
     private func shiftDay(by offset: Int) {
         guard let date = calendar.date(byAdding: .day, value: offset, to: selectedDate) else { return }
         openDay(date)
@@ -867,7 +548,6 @@ struct CalendarView: View {
             calendarViewMode = .year
             displayDate = displayDate(for: selectedDate, mode: .year)
             slideDirection = .none
-            dragOffset = 0
         }
     }
 
@@ -894,18 +574,16 @@ struct CalendarView: View {
             scrolledMonth = monthStart
             calendarViewMode = .month
             slideDirection = .none
-            dragOffset = 0
         }
     }
 
-    private func openDay(_ date: Date, workDay: WorkDay? = nil) {
+    private func openDay(_ date: Date) {
         let normalizedDate = calendar.startOfDay(for: date)
         withAnimation(DS.Animation.navigation) {
-            selectDate(normalizedDate, workDay: workDay)
+            selectDate(normalizedDate)
             displayDate = normalizedDate
             calendarViewMode = .week
             slideDirection = .none
-            dragOffset = 0
         }
     }
     
@@ -958,7 +636,6 @@ struct CalendarView: View {
             selectDate(normalizedDate)
             displayDate = displayDate(for: normalizedDate, mode: .month)
             slideDirection = .none
-            dragOffset = 0
         }
         self.focusedDate = nil
     }
@@ -977,9 +654,6 @@ struct CalendarView: View {
                     next.removeValue(forKey: key)
                 }
                 workDaysByDate = next
-                if selectedWorkDay?.id == workDayID {
-                    selectedWorkDay = next[key]?.first
-                }
                 workDaysVersion += 1
             }
         } catch {
@@ -988,26 +662,16 @@ struct CalendarView: View {
         }
     }
     
-    /// Trouve le WorkDay correspondant à une date via le dictionnaire pré-calculé (O(1))
-    private func findWorkDay(for date: Date) -> WorkDay? {
-        findWorkDays(for: date).first
-    }
-
     private func findWorkDays(for date: Date) -> [WorkDay] {
         workDaysByDate[calendar.startOfDay(for: date), default: []]
     }
 
-    private func selectDate(_ date: Date, workDay: WorkDay? = nil, updatePreferredDay: Bool = true) {
+    private func selectDate(_ date: Date, updatePreferredDay: Bool = true) {
         let normalizedDate = calendar.startOfDay(for: date)
         selectedDate = normalizedDate
         if updatePreferredDay {
             preferredDayOfMonth = calendar.component(.day, from: normalizedDate)
         }
-        selectedWorkDay = workDay ?? findWorkDay(for: normalizedDate)
-    }
-
-    private func dateIdentity(for date: Date) -> String {
-        CalendarGridLayout.dateIdentity(for: date, calendar: calendar)
     }
 
     private func displayDate(for date: Date, mode: CalendarViewMode) -> Date {
@@ -1020,86 +684,6 @@ struct CalendarView: View {
         case .week:
             return calendar.startOfDay(for: date)
         }
-    }
-
-    private func accessibilityLabel(for date: Date, workDay: WorkDay?) -> String {
-        var parts = [date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())]
-
-        if calendar.isDateInToday(date) {
-            parts.append("calendar.today".localized)
-        }
-
-        if let workDay {
-            parts.append(workDay.type.localizedName)
-        }
-
-        return parts.joined(separator: ", ")
-    }
-    
-    /// Formatte une date en chaîne localisée
-    private func formatDate(_ date: Date) -> String {
-        let value = Self.fullDateFormatter.string(from: date)
-        guard let first = value.first else { return value }
-        return first.uppercased() + value.dropFirst()
-    }
-    
-    /// Retourne la couleur de fond pour une date dans la vue semaine
-    private func getDateBackgroundColor(_ date: Date) -> Color {
-        if calendar.isDate(date, inSameDayAs: selectedDate) {
-            return .blue
-        } else if calendar.isDateInToday(date) {
-            return .blue.opacity(0.2)
-        } else if findWorkDay(for: date) != nil {
-            return Color(.systemGray5)
-        } else {
-            return Color(.systemGray6)
-        }
-    }
-    
-    // MARK: - DateFormatters statiques (créés une seule fois)
-    private static let monthYearFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = .autoupdatingCurrent
-        f.setLocalizedDateFormatFromTemplate("MMMM yyyy")
-        return f
-    }()
-
-    private static let fullDateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = .autoupdatingCurrent
-        f.dateStyle = .full
-        return f
-    }()
-
-    private static let dayMonthFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = .autoupdatingCurrent
-        f.dateFormat = "d MMM"
-        return f
-    }()
-
-    private static let dayOnlyFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = .autoupdatingCurrent
-        f.dateFormat = "d"
-        return f
-    }()
-
-    // Formats et textes
-    private var monthAndYear: String {
-        Self.monthYearFormatter.string(from: displayDate).lowercased()
-    }
-
-    private var weekRange: String {
-        guard let firstDay = visibleWeekDates.first, let lastDay = visibleWeekDates.last else {
-            return ""
-        }
-
-        if calendar.isDate(firstDay, equalTo: lastDay, toGranularity: .month) {
-            return "\(Self.dayOnlyFormatter.string(from: firstDay)) - \(lastDay.formatted(.dateTime.day().month(.abbreviated)))"
-        }
-
-        return "\(Self.dayMonthFormatter.string(from: firstDay)) - \(Self.dayMonthFormatter.string(from: lastDay))"
     }
 }
 

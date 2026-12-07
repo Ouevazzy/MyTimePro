@@ -54,6 +54,37 @@ struct ChartsDataServiceTests {
         #expect(abs(summary.averageHours - 8.5) < 0.01)
     }
 
+    @Test("Seuls le travail et la formation comptent comme temps travaillé")
+    func countsAsWorkedTimeRule() {
+        let counted = WorkDayType.allCases.filter(\.countsAsWorkedTime)
+        #expect(Set(counted) == [.work, .training])
+    }
+
+    @Test("Une ancienne entrée formation compte dans les heures des graphiques, comme dans Statistiques")
+    func trainingCountsAsWorkedTimeInCharts() {
+        // Mardi 4 et mercredi 5 mars 2025 : même semaine et même mois.
+        let days = [
+            makeWorkDay(date: makeDate(year: 2025, month: 3, day: 4), type: .work, totalHours: 9, overtimeSeconds: 3600),
+            makeWorkDay(date: makeDate(year: 2025, month: 3, day: 5), type: .training, totalHours: 8),
+            makeWorkDay(date: makeDate(year: 2025, month: 3, day: 6), type: .vacation)
+        ]
+
+        let summary = ChartsDataService.summary(from: days)
+        #expect(abs(summary.totalHours - 17.0) < 0.01)
+        #expect(summary.workDaysCount == 2)
+        #expect(abs(summary.averageHours - 8.5) < 0.01)
+        #expect(summary.overtimeSeconds == 3600)
+
+        let monthly = ChartsDataService.monthlyData(from: days)
+        #expect(monthly.count == 1)
+        #expect(abs((monthly.first?.totalHours ?? 0) - 17.0) < 0.01)
+        #expect(monthly.first?.workDays == 2)
+
+        let weekly = ChartsDataService.weeklyData(from: days)
+        #expect(weekly.count == 1)
+        #expect(abs((weekly.first?.totalHours ?? 0) - 17.0) < 0.01)
+    }
+
     @Test("Résumé vide pour une liste vide")
     func summaryEmpty() {
         let summary = ChartsDataService.summary(from: [])

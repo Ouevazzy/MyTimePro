@@ -22,6 +22,8 @@ class NotificationService {
     private static let testNotificationDelay: TimeInterval = 5
     /// Replanification en cours : les demandes sont traitées l'une après l'autre.
     @ObservationIgnored private var reminderTask: Task<Void, Never>?
+    /// Ajout en cours du rappel de chrono oublié.
+    @ObservationIgnored private var forgottenTimerTask: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     
     // MARK: - User Defaults Keys
@@ -35,81 +37,74 @@ class NotificationService {
     }
     
     // MARK: - Settings
+    // Propriétés stockées, donc suivies par Observation : l'écran des rappels s'y lie
+    // directement. Chaque changement est écrit dans UserDefaults puis replanifie.
+
     var morningReminderEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: Keys.morningReminderEnabled) }
-        set {
-            UserDefaults.standard.set(newValue, forKey: Keys.morningReminderEnabled)
+        didSet {
+            UserDefaults.standard.set(morningReminderEnabled, forKey: Keys.morningReminderEnabled)
             scheduleNotifications()
         }
     }
     
     var eveningReminderEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: Keys.eveningReminderEnabled) }
-        set {
-            UserDefaults.standard.set(newValue, forKey: Keys.eveningReminderEnabled)
+        didSet {
+            UserDefaults.standard.set(eveningReminderEnabled, forKey: Keys.eveningReminderEnabled)
             scheduleNotifications()
         }
     }
     
     /// Prévient quand une session de chrono semble oubliée. Activé par défaut.
     var timerReminderEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: Keys.timerReminderEnabled) as? Bool ?? true }
-        set {
-            UserDefaults.standard.set(newValue, forKey: Keys.timerReminderEnabled)
+        didSet {
+            UserDefaults.standard.set(timerReminderEnabled, forKey: Keys.timerReminderEnabled)
             refreshForgottenTimerReminder()
         }
     }
 
     var morningReminderTime: Date {
-        get {
-            if let interval = UserDefaults.standard.object(forKey: Keys.morningReminderTime) as? Double {
-                return Date(timeIntervalSince1970: interval)
-            }
-            // Défaut: 8h00
-            var components = DateComponents()
-            components.hour = 8
-            components.minute = 0
-            return Calendar.current.date(from: components) ?? Date()
-        }
-        set {
-            UserDefaults.standard.set(newValue.timeIntervalSince1970, forKey: Keys.morningReminderTime)
+        didSet {
+            UserDefaults.standard.set(morningReminderTime.timeIntervalSince1970, forKey: Keys.morningReminderTime)
             scheduleNotifications()
         }
     }
     
     var eveningReminderTime: Date {
-        get {
-            if let interval = UserDefaults.standard.object(forKey: Keys.eveningReminderTime) as? Double {
-                return Date(timeIntervalSince1970: interval)
-            }
-            // Défaut: 17h30
-            var components = DateComponents()
-            components.hour = 17
-            components.minute = 30
-            return Calendar.current.date(from: components) ?? Date()
-        }
-        set {
-            UserDefaults.standard.set(newValue.timeIntervalSince1970, forKey: Keys.eveningReminderTime)
+        didSet {
+            UserDefaults.standard.set(eveningReminderTime.timeIntervalSince1970, forKey: Keys.eveningReminderTime)
             scheduleNotifications()
         }
     }
     
     /// Jours où les rappels sont actifs (Lundi à Dimanche)
     var reminderDays: [Bool] {
-        get {
-            if let data = UserDefaults.standard.data(forKey: Keys.reminderDays),
-               let days = try? JSONDecoder().decode([Bool].self, from: data) {
-                return days
-            }
-            // Par défaut : Lundi à Vendredi activés
-            return [true, true, true, true, true, false, false]
-        }
-        set {
-            if let data = try? JSONEncoder().encode(newValue) {
+        didSet {
+            if let data = try? JSONEncoder().encode(reminderDays) {
                 UserDefaults.standard.set(data, forKey: Keys.reminderDays)
             }
             scheduleNotifications()
         }
+    }
+
+    /// Heure enregistrée, ou heure par défaut (8 h 00 le matin, 17 h 30 le soir).
+    private static func storedTime(forKey key: String, defaultHour: Int, defaultMinute: Int) -> Date {
+        if let interval = UserDefaults.standard.object(forKey: key) as? Double {
+            return Date(timeIntervalSince1970: interval)
+        }
+        var components = DateComponents()
+        components.hour = defaultHour
+        components.minute = defaultMinute
+        return Calendar.current.date(from: components) ?? Date()
+    }
+
+    /// Jours enregistrés, ou lundi à vendredi par défaut.
+    private static func storedReminderDays() -> [Bool] {
+        if let data = UserDefaults.standard.data(forKey: Keys.reminderDays),
+           let days = try? JSONDecoder().decode([Bool].self, from: data),
+           days.count == 7 {
+            return days
+        }
+        return [true, true, true, true, true, false, false]
     }
     
     // Noms des jours pour l'affichage - locale-aware
@@ -145,6 +140,14 @@ class NotificationService {
     
     // MARK: - Initialization
     private init() {
+        // Valeurs lues une fois ici ; l'affectation dans init ne déclenche pas didSet.
+        let defaults = UserDefaults.standard
+        morningReminderEnabled = defaults.bool(forKey: Keys.morningReminderEnabled)
+        eveningReminderEnabled = defaults.bool(forKey: Keys.eveningReminderEnabled)
+        timerReminderEnabled = defaults.object(forKey: Keys.timerReminderEnabled) as? Bool ?? true
+        morningReminderTime = Self.storedTime(forKey: Keys.morningReminderTime, defaultHour: 8, defaultMinute: 0)
+        eveningReminderTime = Self.storedTime(forKey: Keys.eveningReminderTime, defaultHour: 17, defaultMinute: 30)
+        reminderDays = Self.storedReminderDays()
         checkAuthorizationStatus()
         observeAppEvents()
     }
@@ -223,8 +226,12 @@ class NotificationService {
             return
         }
 
+        // Libellés des boutons d'action relus dans la langue actuelle de l'app.
+        ReminderNotificationAction.registerCategories(center: center)
+
         let calendar = Calendar.current
         let now = Date()
+        let isTimerRunning = TimerManager.shared.isActive
         let reminderSettings = currentReminderSettings(calendar: calendar)
         let entries = reminderSettings.hasEnabledReminder
             ? upcomingEntries(from: now, calendar: calendar)
@@ -233,7 +240,7 @@ class NotificationService {
         let reminders = ReminderPlanning.plan(
             settings: reminderSettings,
             entries: entries,
-            isTimerRunning: TimerManager.shared.isActive,
+            isTimerRunning: isTimerRunning,
             now: now,
             calendar: calendar,
             expectedHours: { UserSettings.shared.expectedDailyHours(for: $0, calendar: calendar) },
@@ -253,6 +260,17 @@ class NotificationService {
             }
             content.sound = .default
             content.badge = 1
+            if let category = ReminderNotificationAction.categoryIdentifier(
+                for: reminder.kind,
+                day: reminder.day,
+                today: calendar.startOfDay(for: now),
+                isTimerRunning: isTimerRunning
+            ) {
+                content.categoryIdentifier = category
+                // Session visée par « Pointer le départ » : une notification restée dans
+                // le Centre de notifications n'arrêtera pas une session plus récente.
+                content.userInfo = ReminderNotificationAction.userInfo(sessionStart: TimerManager.shared.startDate)
+            }
 
             let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.fireDate)
             let request = UNNotificationRequest(
@@ -328,7 +346,7 @@ class NotificationService {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [NotificationID.forgottenTimer])
 
-        Task {
+        forgottenTimerTask = Task {
             let settings = await center.notificationSettings()
             guard settings.authorizationStatus == .authorized,
                   timerReminderEnabled,
@@ -342,6 +360,9 @@ class NotificationService {
             content.title = "notification.timer.title".localized
             content.body = "notification.timer.body".localized
             content.sound = .default
+            // Pas de bouton « Pointer le départ » : ce rappel arrive au moins 2 h après
+            // l'heure de départ prévue, l'heure du toucher serait donc fausse. Un toucher
+            // ouvre l'app, où l'arrêt passe par la fiche d'édition de l'heure de fin.
 
             let request = UNNotificationRequest(
                 identifier: NotificationID.forgottenTimer,
@@ -354,6 +375,20 @@ class NotificationService {
             } catch {
                 AppLogger.error("Forgotten timer reminder failed", category: AppLogger.general, error: error)
             }
+        }
+    }
+
+    /// Après une action de rappel traitée en arrière-plan : replanifie et attend la fin,
+    /// car iOS peut suspendre l'app dès que le délégué a répondu. Une replanification
+    /// lancée entre-temps (`TimerManager.persist`) remplace les tâches : on attend la dernière.
+    func refreshRemindersAndWait() async {
+        refreshForgottenTimerReminder()
+        while true {
+            let reminder = reminderTask
+            let forgotten = forgottenTimerTask
+            await reminder?.value
+            await forgotten?.value
+            if reminder == reminderTask && forgotten == forgottenTimerTask { return }
         }
     }
 
@@ -537,253 +572,122 @@ enum ReminderPlanning {
     }
 }
 
-// MARK: - SwiftUI View for Notification Settings
-struct NotificationSettingsView: View {
-    @Environment(\.openURL) private var openURL
-    @State private var notificationService = NotificationService.shared
-    @State private var showingAuthorizationAlert = false
-    @State private var reminderDays: [Bool] = NotificationService.shared.reminderDays
-    @State private var showTestSentAlert = false
-    
-    // États locaux pour forcer le rafraîchissement
-    @State private var morningEnabled = NotificationService.shared.morningReminderEnabled
-    @State private var eveningEnabled = NotificationService.shared.eveningReminderEnabled
-    @State private var morningTime = NotificationService.shared.morningReminderTime
-    @State private var eveningTime = NotificationService.shared.eveningReminderTime
-    @State private var timerReminderEnabled = NotificationService.shared.timerReminderEnabled
+// MARK: - Actions des rappels
 
-    private var activeReminderDaysCount: Int {
-        reminderDays.filter { $0 }.count
-    }
-    
-    var body: some View {
-        List {
-            // Section autorisation
-            Section {
-                HStack {
-                    Image(systemName: notificationService.isAuthorized ? "bell.badge.fill" : "bell.slash.fill")
-                        .foregroundStyle(notificationService.isAuthorized ? .green : .red)
-                        .font(.title2)
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("notification.title".localized)
-                            .font(.headline)
-                        Text(notificationService.isAuthorized ? "notification.authorized".localized : "notification.unauthorized".localized)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    
-                    Spacer()
-                    
-                    if !notificationService.isAuthorized {
-                        Button("notification.authorize".localized) {
-                            Task {
-                                let granted = await notificationService.requestAuthorization()
-                                if !granted {
-                                    showingAuthorizationAlert = true
-                                }
-                            }
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                    }
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("notification.section.authorization".localized)
-            }
-            
-            // Section jours de rappel
-            Section {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("notification.section.activeDays".localized)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    
-                    HStack(spacing: 8) {
-                        ForEach(0..<7, id: \.self) { index in
-                            DayToggleButton(
-                                day: NotificationService.shortDayNames[index],
-                                accessibilityName: NotificationService.dayNames[index],
-                                isSelected: reminderDays[index],
-                                isEnabled: notificationService.isAuthorized
-                            ) {
-                                reminderDays[index].toggle()
-                                notificationService.reminderDays = reminderDays
-                            }
-                        }
-                    }
-                }
-                .padding(.vertical, 4)
-            } header: {
-                Text("notification.section.notificationDays".localized)
-            } footer: {
-                Text("notification.section.selectDaysHelp".localized)
-            }
-            
-            // Section rappel matin
-            Section {
-                Toggle(isOn: $morningEnabled) {
-                    Label("notification.reminder.morning".localized, systemImage: "sunrise.fill")
-                }
-                .disabled(!notificationService.isAuthorized)
-                .onChange(of: morningEnabled) { _, newValue in
-                    notificationService.morningReminderEnabled = newValue
-                }
-                
-                if morningEnabled {
-                    DatePicker(
-                        "notification.reminder.time".localized,
-                        selection: $morningTime,
-                        displayedComponents: .hourAndMinute
-                    )
-                    .disabled(!notificationService.isAuthorized)
-                    .onChange(of: morningTime) { _, newValue in
-                        notificationService.morningReminderTime = newValue
-                    }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            } header: {
-                Text("notification.reminder.arrival".localized)
-            } footer: {
-                if morningEnabled {
-                    Text(scheduleSummary)
-                }
-            }
-            .animation(DS.Animation.micro, value: morningEnabled)
-            
-            // Section rappel soir
-            Section {
-                Toggle(isOn: $eveningEnabled) {
-                    Label("notification.reminder.evening".localized, systemImage: "sunset.fill")
-                }
-                .disabled(!notificationService.isAuthorized)
-                .onChange(of: eveningEnabled) { _, newValue in
-                    notificationService.eveningReminderEnabled = newValue
-                }
-                
-                if eveningEnabled {
-                    DatePicker(
-                        "notification.reminder.time".localized,
-                        selection: $eveningTime,
-                        displayedComponents: .hourAndMinute
-                    )
-                    .disabled(!notificationService.isAuthorized)
-                    .onChange(of: eveningTime) { _, newValue in
-                        notificationService.eveningReminderTime = newValue
-                    }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-            } header: {
-                Text("notification.reminder.departure".localized)
-            } footer: {
-                if eveningEnabled {
-                    Text(scheduleSummary)
-                }
-            }
-            .animation(.easeInOut(duration: 0.2), value: eveningEnabled)
-            
-            // Section chrono oublié
-            Section {
-                Toggle(isOn: $timerReminderEnabled) {
-                    Label("notification.reminder.timer".localized, systemImage: "timer")
-                }
-                .disabled(!notificationService.isAuthorized)
-                .onChange(of: timerReminderEnabled) { _, newValue in
-                    notificationService.timerReminderEnabled = newValue
-                }
-            } footer: {
-                Text("notification.reminder.timer.help".localized)
-            }
+/// Boutons « Pointer l'arrivée » / « Pointer le départ » des notifications de rappel.
+/// Les actions s'exécutent sans ouvrir l'app (pas d'option `.foreground`) : la commande
+/// est rapide, locale (chrono et base SwiftData) et n'a besoin d'aucune interface.
+/// Le rappel de chrono oublié n'a volontairement aucun bouton (heure du toucher trop tardive).
+enum ReminderNotificationAction {
+    static let arrivalCategory = "com.worktimer.category.arrival"
+    static let departureCategory = "com.worktimer.category.departure"
+    static let clockInAction = "com.worktimer.action.clock-in"
+    static let clockOutAction = "com.worktimer.action.clock-out"
+    /// Clé `userInfo` : début de la session en cours lors de la planification (secondes 1970).
+    static let sessionStartKey = "sessionStart"
+    /// Tolérance de comparaison (la date est stockée en secondes à virgule).
+    private static let sessionMatchTolerance: TimeInterval = 1
 
-            // Section test
-            Section {
-                Button {
-                    notificationService.sendTestNotification()
-                    Haptic.notification(.success)
-                    showTestSentAlert = true
-                } label: {
-                    HStack {
-                        Label("notification.test.send".localized, systemImage: "paperplane.fill")
-                        Spacer()
-                        Image(systemName: "arrow.right.circle")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(!notificationService.isAuthorized)
-            } footer: {
-                Text("notification.test.footer".localized)
-            }
-        }
-        .navigationTitle("notification.title".localized)
-        .navigationBarTitleDisplayMode(.inline)
-        .alert("notification.alert.disabled.title".localized, isPresented: $showingAuthorizationAlert) {
-            Button("notification.alert.openSettings".localized) {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    openURL(url)
-                }
-            }
-            Button("action.cancel".localized, role: .cancel) { }
-        } message: {
-            Text("notification.alert.disabled.message".localized)
-        }
-        .alert("notification.alert.sent.title".localized, isPresented: $showTestSentAlert) {
-            Button("action.done".localized, role: .cancel) { }
-        } message: {
-            Text("notification.alert.sent.message".localized)
-        }
-        .onAppear {
-            notificationService.checkAuthorizationStatus()
-            reminderDays = notificationService.reminderDays
-            morningEnabled = notificationService.morningReminderEnabled
-            eveningEnabled = notificationService.eveningReminderEnabled
-            morningTime = notificationService.morningReminderTime
-            eveningTime = notificationService.eveningReminderTime
-            timerReminderEnabled = notificationService.timerReminderEnabled
-        }
+    /// Catégories enregistrées au lancement et à chaque replanification (langue actuelle).
+    static func registerCategories(center: UNUserNotificationCenter = .current()) {
+        center.setNotificationCategories(categories())
     }
 
-    private var scheduleSummary: String {
-        "notification.reminder.scheduleSummary".localized(
-            activeReminderDaysCount,
-            activeReminderDaysCount == 1 ? "time.day".localized : "time.days".localized
+    static func categories() -> Set<UNNotificationCategory> {
+        let clockIn = UNNotificationAction(
+            identifier: clockInAction,
+            title: "timer.clockIn".localized,
+            options: [],
+            icon: UNNotificationActionIcon(systemImageName: "play.fill")
         )
+        let clockOut = UNNotificationAction(
+            identifier: clockOutAction,
+            title: "timer.clockOut".localized,
+            options: [],
+            icon: UNNotificationActionIcon(systemImageName: "stop.fill")
+        )
+        return [
+            UNNotificationCategory(identifier: arrivalCategory, actions: [clockIn], intentIdentifiers: [], options: []),
+            UNNotificationCategory(identifier: departureCategory, actions: [clockOut], intentIdentifiers: [], options: [])
+        ]
     }
-}
 
-// MARK: - Day Toggle Button
-struct DayToggleButton: View {
-    let day: String
-    let accessibilityName: String
-    let isSelected: Bool
-    let isEnabled: Bool
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: {
-            action()
-        }) {
-            Text(day)
-                .font(.caption)
-                .fontWeight(isSelected ? .bold : .regular)
-                .foregroundStyle(isSelected ? .white : (isEnabled ? .primary : .secondary))
-                .frame(width: 40, height: 40)
-                .background(
-                    Circle()
-                        .fill(isSelected ? Color.blue : Color(.systemGray5))
-                )
+    /// `userInfo` d'un rappel : début de la session en cours, vide sans session.
+    static func userInfo(sessionStart: Date?) -> [AnyHashable: Any] {
+        guard let sessionStart else { return [:] }
+        return [sessionStartKey: sessionStart.timeIntervalSince1970]
+    }
+
+    /// Début de session lu dans le `userInfo` d'une notification reçue.
+    static func sessionStart(from userInfo: [AnyHashable: Any]) -> Date? {
+        guard let interval = userInfo[sessionStartKey] as? TimeInterval else { return nil }
+        return Date(timeIntervalSince1970: interval)
+    }
+
+    /// Catégorie d'un rappel planifié, `nil` sans bouton.
+    /// - Arrivée : bouton si aucun chrono ne tourne (sinon « Pointer l'arrivée » ne ferait rien).
+    /// - Départ : bouton seulement aujourd'hui et chrono en cours. Chaque changement du chrono
+    ///   replanifie les rappels, donc l'état est à jour ; sans session, le départ se saisit à la main.
+    static func categoryIdentifier(
+        for kind: ReminderPlanning.Kind,
+        day: Date,
+        today: Date,
+        isTimerRunning: Bool
+    ) -> String? {
+        switch kind {
+        case .arrival:
+            return isTimerRunning ? nil : arrivalCategory
+        case .departure:
+            return isTimerRunning && day == today ? departureCategory : nil
         }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1.0 : 0.5)
-        .accessibilityLabel(accessibilityName)
-        .accessibilityValue(isSelected ? "notification.day.selected".localized : "notification.day.notSelected".localized)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
-}
 
-#Preview {
-    NavigationStack {
-        NotificationSettingsView()
+    /// Commande du chrono correspondant au bouton touché ; `nil` pour un toucher
+    /// sur la notification elle-même ou sa suppression.
+    static func command(forActionIdentifier identifier: String) -> TimerWidgetAction? {
+        switch identifier {
+        case clockInAction: return .start
+        case clockOutAction: return .stop
+        default: return nil
+        }
+    }
+
+    /// Exécute la commande par le même chemin que le widget Chrono.
+    /// « Pointer le départ » n'arrête que la session pour laquelle le rappel a été
+    /// planifié (`sessionStart`) : une ancienne notification restée affichée ne doit
+    /// ni effacer ni couper une session démarrée depuis.
+    /// Renvoie `false` si l'identifiant ne correspond à aucun bouton ou si la session diffère.
+    @MainActor
+    @discardableResult
+    static func perform(
+        actionIdentifier: String,
+        sessionStart: Date?,
+        timer: TimerManager,
+        container: ModelContainer?,
+        at now: Date = Date()
+    ) -> Bool {
+        guard let command = command(forActionIdentifier: actionIdentifier) else { return false }
+        if command == .stop {
+            guard let sessionStart, let current = timer.startDate,
+                  abs(current.timeIntervalSince(sessionStart)) < sessionMatchTolerance
+            else {
+                AppLogger.info("Pointer le départ ignoré : rappel d'une autre session", category: AppLogger.general)
+                return false
+            }
+        }
+        TimerIntentHandler.perform(command, timer: timer, container: container, at: now)
+        return true
+    }
+
+    /// Réponse du délégué de notifications de l'app.
+    @MainActor
+    static func handle(actionIdentifier: String, sessionStart: Date?) async {
+        guard perform(
+            actionIdentifier: actionIdentifier,
+            sessionStart: sessionStart,
+            timer: .shared,
+            container: AppModelContainer.shared
+        ) else { return }
+        await NotificationService.shared.refreshRemindersAndWait()
     }
 }

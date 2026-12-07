@@ -17,6 +17,8 @@ struct YearSectionView: View {
     let onSelectMonth: (Date) -> Void
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 3)
+    /// Titre d'année : suit la taille de texte choisie (Dynamic Type).
+    @ScaledMetric(relativeTo: .largeTitle) private var yearFontSize: CGFloat = 42
 
     private var isCurrentYear: Bool {
         calendar.component(.year, from: today) == year
@@ -25,7 +27,9 @@ struct YearSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.md) {
             Text(String(year))
-                .font(.system(size: 42, weight: .bold, design: .rounded))
+                .font(.system(size: yearFontSize, weight: .bold, design: .rounded))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .foregroundStyle(isCurrentYear ? Color.red : Color.primary)
                 .contentTransition(.numericText())
 
@@ -221,27 +225,10 @@ struct MonthSectionView: View, Equatable {
             )
         }
         .buttonStyle(.plain)
-        // Appui long : actions rapides sans passer par la carte de détail
+        // Appui long : actions rapides sans passer par la carte de détail.
+        // Chaque plage du jour a ses actions ; l'ajout d'une plage est toujours proposé.
         .contextMenu {
-            if let workDay {
-                Button {
-                    onEdit(workDay)
-                } label: {
-                    Label("action.edit".localized, systemImage: "pencil")
-                }
-
-                Button(role: .destructive) {
-                    onDelete(workDay)
-                } label: {
-                    Label("action.delete".localized, systemImage: "trash")
-                }
-            } else {
-                Button {
-                    onAdd(date)
-                } label: {
-                    Label("action.add".localized, systemImage: "plus")
-                }
-            }
+            dayContextMenu(for: date, workDays: workDays)
         }
         .accessibilityIdentifier("calendar-day-\(CalendarGridLayout.dateIdentity(for: date, calendar: calendar))")
         .accessibilityElement(children: .ignore)
@@ -249,6 +236,51 @@ struct MonthSectionView: View, Equatable {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction {
             onSelect(date, workDay)
+        }
+    }
+
+    /// Menu d'appui long : une plage seule garde ses actions à plat (sous son titre),
+    /// plusieurs plages ont chacune leur sous-menu. La suppression passe par la
+    /// confirmation de CalendarView (WorkDayRepository).
+    @ViewBuilder
+    private func dayContextMenu(for date: Date, workDays: [WorkDay]) -> some View {
+        let entries = CalendarDayContextMenu.entries(for: workDays)
+
+        if CalendarDayContextMenu.usesSubmenus(entryCount: entries.count) {
+            ForEach(entries) { entry in
+                Menu {
+                    entryActions(for: entry.workDay)
+                } label: {
+                    Label(entry.title, systemImage: entry.workDay.type.icon)
+                }
+            }
+        } else if let entry = entries.first {
+            Section(entry.title) {
+                entryActions(for: entry.workDay)
+            }
+        }
+
+        Section {
+            Button {
+                onAdd(date)
+            } label: {
+                Label("calendar.contextMenu.addRange".localized, systemImage: "plus")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func entryActions(for workDay: WorkDay) -> some View {
+        Button {
+            onEdit(workDay)
+        } label: {
+            Label("action.edit".localized, systemImage: "pencil")
+        }
+
+        Button(role: .destructive) {
+            onDelete(workDay)
+        } label: {
+            Label("action.delete".localized, systemImage: "trash")
         }
     }
 
@@ -283,7 +315,12 @@ struct MonthSectionView: View, Equatable {
             let types = WorkDayType.allCases.filter { type in workDays.contains { $0.type == type } }
             parts.append(contentsOf: types.map(\.localizedName))
             let hours = workDays.reduce(0) { $0 + $1.totalHours }
-            parts.append("calendar.preview.hours".localized(WorkTimeCalculations.formattedHoursRounded(hours)))
+            parts.append("calendar.preview.hours".localized(WorkTimeCalculations.spokenHours(hours)))
+            // Solde signé (« Solde +30 minutes ») : la pastille ne le montre que par la couleur et un petit signe.
+            let overtimeSeconds = workDays.reduce(0) { $0 + $1.overtimeSeconds }
+            if HoursFormatter.roundedMinutes(seconds: Double(overtimeSeconds)) != 0 || workDays.contains(where: { $0.type.isWorkDay }) {
+                parts.append("calendar.preview.balance".localized(WorkTimeCalculations.spokenSignedSeconds(overtimeSeconds)))
+            }
         }
 
         return parts.joined(separator: ", ")

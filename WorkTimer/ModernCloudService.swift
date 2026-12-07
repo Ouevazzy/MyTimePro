@@ -12,6 +12,9 @@ final class ModernCloudService {
     private(set) var syncStatus: SyncStatus = .idle
     private(set) var lastAccountCheckDate: Date?
     private(set) var userMessage: String?
+    /// Le conteneur CloudKit n'a pas pu s'ouvrir au lancement : l'app tourne sur la
+    /// base locale seule. Seul un nouveau lancement peut réessayer.
+    private(set) var isUsingLocalFallback = false
 
     private let containerIdentifier = "iCloud.jordan-payez.MyTimePro"
     private var accountChangedTask: Task<Void, Never>?
@@ -25,10 +28,13 @@ final class ModernCloudService {
         case error(message: String)
         case offline
         case failed(error: Error)
+        /// Synchronisation impossible pour ce lancement (conteneur de secours local).
+        case localOnly
 
         var description: String {
             switch self {
             case .idle: return "cloud.status.ready".localized
+            case .localOnly: return "cloud.status.unavailable".localized
             case .syncing(let progress): return "cloud.status.checking".localized(Int(progress * 100))
             case .error(let message): return "cloud.status.error".localized(message)
             case .offline: return "cloud.status.offline".localized
@@ -42,6 +48,7 @@ final class ModernCloudService {
             case .syncing: return "arrow.triangle.2.circlepath"
             case .error, .failed: return "exclamationmark.circle"
             case .offline: return "wifi.slash"
+            case .localOnly: return "icloud.slash"
             }
         }
 
@@ -49,14 +56,14 @@ final class ModernCloudService {
             switch self {
             case .idle: return .green
             case .syncing: return .blue
-            case .error, .failed: return .red
+            case .error, .failed, .localOnly: return .red
             case .offline: return .orange
             }
         }
 
         static func == (lhs: SyncStatus, rhs: SyncStatus) -> Bool {
             switch (lhs, rhs) {
-            case (.idle, .idle), (.offline, .offline):
+            case (.idle, .idle), (.offline, .offline), (.localOnly, .localOnly):
                 return true
             case (.syncing(let lhsProgress), .syncing(let rhsProgress)):
                 return lhsProgress == rhsProgress
@@ -93,13 +100,22 @@ final class ModernCloudService {
         #endif
     }
 
-    /// CloudKit est-il réellement actif sur cette build ? (désactivé en Debug)
+    /// CloudKit est-il réellement actif ? (désactivé en Debug, et après un repli local)
     var isCloudKitActive: Bool {
         #if DEBUG
         return false
         #else
-        return true
+        return !isUsingLocalFallback
         #endif
+    }
+
+    /// Appelée au lancement quand le conteneur CloudKit a échoué et que l'app
+    /// a ouvert la base locale sans synchronisation.
+    func markLocalFallback() {
+        isUsingLocalFallback = true
+        syncStatus = .localOnly
+        userMessage = "cloud.msg.localFallback".localized
+        AppLogger.warning("Conteneur de secours local : synchronisation iCloud indisponible", category: AppLogger.cloudKit)
     }
 
     func initialize() {
@@ -121,7 +137,13 @@ final class ModernCloudService {
         }
     }
 
+    /// Vérifie le compte iCloud. Les erreurs sont affichées par l'écran iCloud
+    /// (`syncStatus` et `userMessage`), jamais avalées.
     func refreshICloudStatus() async {
+        // Après un repli local, l'état du compte ne change rien : la synchronisation
+        // ne reprendra qu'au prochain lancement.
+        guard !isUsingLocalFallback else { return }
+
         syncStatus = .syncing(progress: 0.25)
         userMessage = "cloud.msg.checkingAccount".localized
 
@@ -134,37 +156,15 @@ final class ModernCloudService {
         }
     }
 
-    func sendChanges() async throws {
-        if let modelContext {
-            try modelContext.save()
-        }
-        await refreshICloudStatus()
-
-        if case .error(let message) = syncStatus {
-            throw CloudServiceError.accountUnavailable(message)
-        }
-        if case .offline = syncStatus {
-            throw CloudServiceError.noNetworkConnection
-        }
-    }
-
-    func requestSync() {
-        Task {
-            do {
-                try await sendChanges()
-            } catch {
-                AppLogger.error("iCloud status refresh failed", category: AppLogger.cloudKit, error: error)
-            }
-        }
-    }
-
     func restoreFromCloud() async {
+        guard !isUsingLocalFallback else { return }
         await refreshICloudStatus()
         userMessage = "cloud.msg.restoreAutomatic".localized
     }
 
     func cleanupGhostEntries() async throws {
-        guard let ctx = modelContext else { return }
+        // Lancement en arrière-plan : aucune vue n'a encore fourni le contexte.
+        guard let ctx = modelContext ?? AppModelContainer.shared?.mainContext else { return }
         let count = try WorkDay.deleteGhostEntries(in: ctx)
         if count > 0 {
             AppLogger.info("\(count) entrée(s) fantôme(s) supprimée(s) en background", category: AppLogger.data)
@@ -174,13 +174,6 @@ final class ModernCloudService {
     func stopSync() {
         syncStatus = .idle
         userMessage = "cloud.msg.stopped".localized
-    }
-
-    func resetCloudKitInitialization() {
-        UserDefaults.standard.removeObject(forKey: "ckSyncEngineStateData")
-        syncStatus = .idle
-        userMessage = "cloud.msg.reset".localized
-        AppLogger.info("État iCloud réinitialisé", category: AppLogger.cloudKit)
     }
 
     func deleteRecord(withID recordID: String) async {
@@ -236,7 +229,7 @@ final class ModernCloudService {
         let queue = DispatchQueue(label: "NetworkMonitor")
         networkMonitor.pathUpdateHandler = { [weak self] path in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, !self.isUsingLocalFallback else { return }
                 if path.status == .satisfied {
                     if self.syncStatus == .offline {
                         await self.refreshICloudStatus()
@@ -252,19 +245,5 @@ final class ModernCloudService {
 
     deinit {
         networkMonitor.cancel()
-    }
-}
-
-enum CloudServiceError: LocalizedError {
-    case noNetworkConnection
-    case accountUnavailable(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .noNetworkConnection:
-            return "cloud.msg.noNetwork".localized
-        case .accountUnavailable(let message):
-            return message
-        }
     }
 }
