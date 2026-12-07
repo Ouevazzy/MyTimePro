@@ -191,6 +191,7 @@ struct MonthlyChartView: View {
                         LinearGradient(colors: [.purple, .pink], startPoint: .bottom, endPoint: .top)
                     )
                     .cornerRadius(4)
+                    .position(by: .value("series", "total"))
                     // Signe du solde au-dessus de la barre : lisible sans distinguer le vert du rouge.
                     .annotation(position: .top, spacing: 2) {
                         balanceSign(for: item.overtime)
@@ -199,16 +200,16 @@ struct MonthlyChartView: View {
                     .accessibilityLabel(item.monthName)
                     .accessibilityValue(ChartAccessibility.monthValue(totalHours: item.totalHours, balanceHours: item.overtime))
 
-                    // Overtime / déficit en superposition : barre plus étroite, non empilée,
-                    // qui part de zéro devant la barre du total (le haut du total reste juste).
+                    // Solde du mois à côté du total, signé : un surplus monte, un déficit
+                    // descend sous zéro. Superposé au total, un déficit plus grand que les
+                    // heures travaillées faisait croire à des heures en plus.
                     // BarMark toujours émis (hauteur nulle si overtime == 0) pour éviter
                     // un _ConditionalContent dont la conformité à ChartContent exige iOS 27+.
                     BarMark(
                         x: .value("charts.axis.month".localized, item.monthName),
-                        y: .value("charts.axis.overtime".localized, animate ? abs(item.overtime) : 0),
-                        width: .ratio(0.4),
-                        stacking: .unstacked
+                        y: .value("charts.axis.overtime".localized, animate ? item.overtime : 0)
                     )
+                    .position(by: .value("series", "balance"))
                     .foregroundStyle(item.overtime >= 0 ? DS.Colors.positive : DS.Colors.negative)
                     .cornerRadius(4)
                     .accessibilityHidden(true)
