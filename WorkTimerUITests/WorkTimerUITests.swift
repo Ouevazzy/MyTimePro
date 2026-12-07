@@ -13,6 +13,8 @@ final class WorkTimerUITests: XCTestCase {
     
     override func setUpWithError() throws {
         continueAfterFailure = false
+        // Ignorée avant de lancer l'app : sinon chaque mesure sautée coûte un lancement.
+        if name.contains("Performance") { try requirePerformanceRun() }
         app = XCUIApplication()
         app.launchArguments = ["UI_TESTING", "-AppleLanguages", "(fr)", "-AppleLocale", "fr_FR"]
         app.launch()
@@ -356,7 +358,16 @@ final class WorkTimerUITests: XCTestCase {
     }
     
     // MARK: - Performance Tests
-    
+
+    /// Mesures sans valeur de référence : elles n'échouent jamais et coûtent
+    /// plusieurs minutes. Lancées seulement sur demande (`scripts/tests.sh --perf`).
+    private func requirePerformanceRun() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["WORKTIMER_PERF_TESTS"] == "1",
+            "Mesures de performance : lancer avec scripts/tests.sh --perf"
+        )
+    }
+
     func testLaunchPerformance() throws {
         measure(metrics: [XCTApplicationLaunchMetric()]) {
             let measuredApp = XCUIApplication()

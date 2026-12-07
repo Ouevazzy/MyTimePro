@@ -64,8 +64,11 @@ final class TimesheetUITests: XCTestCase {
         keep(app, "\(t.code)-apercu")
         app.navigationBars[t.preview].buttons[t.close].tap()
 
-        app.swipeDown()
-        app.buttons[t.month].firstMatch.tap()
+        // Remonter jusqu'au choix de période, sans glisser de trop : un glissement
+        // vers le bas en haut de la feuille la fermerait.
+        let month = app.buttons[t.month].firstMatch
+        revealAbove(month, in: app)
+        month.tap()
         XCTAssertFalse(title.label.hasPrefix(t.week))
         app.buttons["CSV"].firstMatch.tap()
         let share = app.buttons["timesheet.share"]
@@ -98,6 +101,14 @@ final class TimesheetUITests: XCTestCase {
         var attempts = 0
         while !(element.exists && element.isHittable) && attempts < 8 {
             app.swipeUp(velocity: .slow)
+            attempts += 1
+        }
+    }
+
+    private func revealAbove(_ element: XCUIElement, in app: XCUIApplication) {
+        var attempts = 0
+        while !(element.exists && element.isHittable) && attempts < 8 {
+            app.swipeDown(velocity: .slow)
             attempts += 1
         }
     }

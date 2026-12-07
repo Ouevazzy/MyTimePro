@@ -16,6 +16,7 @@ struct WorkTimerApp: App {
     private let isCloudKitEnabled: Bool
     /// Aucune base n'a pu être ouverte : écran d'erreur plutôt qu'un plantage à chaque lancement.
     private let isStoreUnavailable: Bool
+    private static let disablesAnimationsForUITests = ProcessInfo.processInfo.arguments.contains("UI_TESTING")
 
     init() {
         let isUITesting = ProcessInfo.processInfo.arguments.contains("UI_TESTING")
@@ -23,6 +24,9 @@ struct WorkTimerApp: App {
 
         if isUITesting {
             UserDefaults.standard.set(0, forKey: "selectedTab")
+            // Tests d'interface : sans animations, chaque geste n'attend plus la fin
+            // d'une transition avant que l'app soit au repos (feuilles, navigation).
+            UIView.setAnimationsEnabled(false)
         }
 
         UserDefaults.standard.set(false, forKey: "com.apple.CoreData.CloudKitDebug")
@@ -126,10 +130,18 @@ struct WorkTimerApp: App {
     
     var body: some Scene {
         WindowGroup {
-            if isStoreUnavailable {
-                StoreUnavailableView()
-            } else {
-                appContent
+            Group {
+                if isStoreUnavailable {
+                    StoreUnavailableView()
+                } else {
+                    appContent
+                }
+            }
+            .transaction { transaction in
+                // Même règle côté SwiftUI : aucune animation pendant les tests d'interface.
+                guard Self.disablesAnimationsForUITests else { return }
+                transaction.animation = nil
+                transaction.disablesAnimations = true
             }
         }
     }

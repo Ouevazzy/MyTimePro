@@ -194,8 +194,13 @@ final class LanguageScreensUITests: XCTestCase {
     private func assertTranslated(_ app: XCUIApplication, _ code: String, _ screen: String) {
         let own = Set(catalog.values.compactMap { $0[code] })
         let french = Set(catalog.values.compactMap { $0["fr"] }).subtracting(own)
-        let labels = (app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex
-            + app.switches.allElementsBoundByIndex).map(\.label)
+        // Une seule capture de l'arbre d'accessibilité : lire chaque élément un à un
+        // coûtait une requête vers l'app par libellé (plusieurs minutes par test).
+        guard let snapshot = try? app.snapshot() else {
+            XCTFail("\(screen) : arbre d'accessibilité illisible")
+            return
+        }
+        let labels = Self.labels(in: snapshot)
         for label in Set(labels) {
             XCTAssertFalse(french.contains(label), "\(screen) : texte français « \(label) »")
             XCTAssertNil(catalog[label].flatMap { $0["fr"] }, "\(screen) : clé non traduite \(label)")
@@ -204,6 +209,19 @@ final class LanguageScreensUITests: XCTestCase {
                 XCTAssertFalse(words.contains(word), "\(screen) : « \(label) »")
             }
         }
+    }
+
+    /// Libellés des textes, boutons et interrupteurs, comme `app.staticTexts`,
+    /// `app.buttons` et `app.switches` réunis.
+    private static func labels(in snapshot: XCUIElementSnapshot) -> [String] {
+        let kept: Set<XCUIElement.ElementType> = [.staticText, .button, .switch]
+        var result: [String] = []
+        var pending = snapshot.children
+        while let element = pending.popLast() {
+            if kept.contains(element.elementType) { result.append(element.label) }
+            pending.append(contentsOf: element.children)
+        }
+        return result
     }
 
     private func check(_ language: Language) throws {

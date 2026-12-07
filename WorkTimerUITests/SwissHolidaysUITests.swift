@@ -63,8 +63,11 @@ final class SwissHolidaysUITests: XCTestCase {
         keep(app, "\(t.code)-ajoutes")
 
         // Le choix est enregistré dans iCloud : remettre « aucun ».
-        app.swipeDown()
-        app.swipeDown()
+        // Rouvrir l'écran plutôt que remonter en glissant : en haut de la feuille, un
+        // glissement de trop la ferme, et un de moins laisse le canton sous la barre.
+        app.terminate()
+        app.launch()
+        openHolidays(app, t)
         choose(app, t.none)
         XCTAssertFalse(addAll.exists)
     }
