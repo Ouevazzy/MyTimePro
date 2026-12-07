@@ -39,12 +39,64 @@ struct WorkDayFormDraft {
     let type: WorkDayType
     let startTime: Date
     let endTime: Date
-    let breakDuration: Date
+    /// Durée de la pause en secondes, telle qu'enregistrée dans `WorkDay.breakDuration`.
+    let breakSeconds: TimeInterval
     let bonusAmount: Double
     let note: String
     /// La fin tombe le lendemain de `date` (session de nuit).
     var endsNextDay = false
     var calendar = Calendar.current
+
+    init(
+        date: Date,
+        type: WorkDayType,
+        startTime: Date,
+        endTime: Date,
+        breakSeconds: TimeInterval,
+        bonusAmount: Double,
+        note: String,
+        endsNextDay: Bool = false,
+        calendar: Calendar = .current
+    ) {
+        self.date = date
+        self.type = type
+        self.startTime = startTime
+        self.endTime = endTime
+        self.breakSeconds = breakSeconds
+        self.bonusAmount = bonusAmount
+        self.note = note
+        self.endsNextDay = endsNextDay
+        self.calendar = calendar
+    }
+
+    /// Pause donnée comme une heure du jour (« 01:00 » = 1 h). Elle est lue en heures
+    /// et minutes, pas en écart depuis minuit, qui varie d'une heure les jours de
+    /// changement d'heure.
+    init(
+        date: Date,
+        type: WorkDayType,
+        startTime: Date,
+        endTime: Date,
+        breakDuration: Date,
+        bonusAmount: Double,
+        note: String,
+        endsNextDay: Bool = false,
+        calendar: Calendar = .current
+    ) {
+        let parts = calendar.dateComponents([.hour, .minute, .second], from: breakDuration)
+        let seconds = (parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60 + (parts.second ?? 0)
+        self.init(
+            date: date,
+            type: type,
+            startTime: startTime,
+            endTime: endTime,
+            breakSeconds: TimeInterval(seconds),
+            bonusAmount: bonusAmount,
+            note: note,
+            endsNextDay: endsNextDay,
+            calendar: calendar
+        )
+    }
 
     var normalizedDate: Date {
         calendar.startOfDay(for: date)
@@ -53,10 +105,6 @@ struct WorkDayFormDraft {
     var trimmedNote: String? {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
-    }
-
-    var breakSeconds: TimeInterval {
-        breakDuration.timeIntervalSince(calendar.startOfDay(for: breakDuration))
     }
 
     var normalizedStartTime: Date? {
@@ -189,6 +237,30 @@ struct WorkDayFormDraft {
     }
 }
 
+/// Pause choisie avec un sélecteur d'heure : l'heure est lue le 1er janvier 2001 en UTC,
+/// un jour sans changement d'heure, pour que « 03:00 » vaille toujours 3 h.
+enum BreakPickerTime {
+    static let timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+
+    /// Calendrier de l'utilisateur ramené en UTC.
+    static var calendar: Calendar {
+        var calendar = Calendar.current
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    /// Heure affichée pour une pause : minuit UTC du 1er janvier 2001 plus la durée.
+    static func date(forSeconds seconds: TimeInterval) -> Date {
+        Date(timeIntervalSinceReferenceDate: max(0, seconds))
+    }
+
+    /// Durée lue sur l'heure choisie, en heures et minutes.
+    static func seconds(from date: Date) -> TimeInterval {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return TimeInterval((parts.hour ?? 0) * 3600 + (parts.minute ?? 0) * 60)
+    }
+}
+
 /// Absence saisie sur une période : une entrée par jour normalement travaillé.
 enum MultiDayAbsence {
     /// Longueur maximale d'une période, jour de début compris.
@@ -248,7 +320,8 @@ struct AddEditWorkDayView: View {
     /// Une fin avant le début désigne le lendemain, sans option à afficher :
     /// vrai pour une session de nuit existante ou des dernières heures de nuit.
     @State private var allowsOvernight: Bool
-    @State private var breakDuration: Date
+    /// Pause en secondes (plus une heure du jour : voir `BreakPickerTime`).
+    @State private var breakSeconds: TimeInterval
     @State private var bonusAmount: Double = 0.0
     @State private var note: String = ""
     @State private var isNewWorkDay: Bool
@@ -291,11 +364,8 @@ struct AddEditWorkDayView: View {
         _endTime = State(initialValue: WorkDayFormDraft.time(endTime, on: workDay.date) ?? endTime)
         _allowsOvernight = State(initialValue: Self.endsOnLaterDay(workDay))
 
-        // Initialiser breakDuration : utiliser la valeur existante ou la dernière pause sauvegardée
-        let calendar = Calendar.current
-        let midnight = calendar.startOfDay(for: Date())
-        let breakSeconds = (workDay.startTime != nil) ? workDay.breakDuration : Self.newEntryBreakSeconds()
-        _breakDuration = State(initialValue: calendar.date(byAdding: .second, value: Int(breakSeconds), to: midnight) ?? Date())
+        // Initialiser la pause : utiliser la valeur existante ou la dernière pause sauvegardée
+        _breakSeconds = State(initialValue: (workDay.startTime != nil) ? workDay.breakDuration : Self.newEntryBreakSeconds())
         
         _bonusAmount = State(initialValue: workDay.bonusAmount)
         _note = State(initialValue: workDay.note ?? "")
@@ -379,8 +449,11 @@ struct AddEditWorkDayView: View {
                                 .accessibilityIdentifier("workDay.overlapWarning")
                         }
 
-                        DatePicker("workDay.breakDuration".localized, selection: $breakDuration, displayedComponents: .hourAndMinute)
+                        DatePicker("workDay.breakDuration".localized, selection: breakPickerSelection, displayedComponents: .hourAndMinute)
                             .datePickerStyle(.compact)
+                            // Heure lue en UTC : aucun changement d'heure ne fausse la durée.
+                            .environment(\.timeZone, BreakPickerTime.timeZone)
+                            .environment(\.calendar, BreakPickerTime.calendar)
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }
@@ -584,10 +657,18 @@ struct AddEditWorkDayView: View {
             type: selectedType,
             startTime: startTime,
             endTime: endTime,
-            breakDuration: breakDuration,
+            breakSeconds: breakSeconds,
             bonusAmount: bonusAmount,
             note: note,
             endsNextDay: endsNextDay
+        )
+    }
+
+    /// Le sélecteur montre la pause comme une heure, la valeur reste en secondes.
+    private var breakPickerSelection: Binding<Date> {
+        Binding(
+            get: { BreakPickerTime.date(forSeconds: breakSeconds) },
+            set: { breakSeconds = BreakPickerTime.seconds(from: $0) }
         )
     }
 
@@ -663,11 +744,8 @@ struct AddEditWorkDayView: View {
             endTime = WorkDayFormDraft.time(loadedEnd, on: date) ?? loadedEnd
             allowsOvernight = Self.endsOnLaterDay(workDay)
 
-            let calendar = Calendar.current
-            let midnight = calendar.startOfDay(for: Date())
             // Utiliser la pause existante si l'entrée a des données, sinon la dernière pause sauvegardée
-            let breakSeconds = (workDay.startTime != nil) ? workDay.breakDuration : Self.newEntryBreakSeconds()
-            breakDuration = calendar.date(byAdding: .second, value: Int(breakSeconds), to: midnight) ?? Date()
+            breakSeconds = (workDay.startTime != nil) ? workDay.breakDuration : Self.newEntryBreakSeconds()
 
             bonusAmount = workDay.bonusAmount
         } else {
@@ -675,7 +753,7 @@ struct AddEditWorkDayView: View {
             let calendar = Calendar.current
             startTime = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: date) ?? Date()
             endTime = calendar.date(bySettingHour: 17, minute: 0, second: 0, of: date) ?? Date()
-            breakDuration = calendar.date(byAdding: .hour, value: 1, to: calendar.startOfDay(for: Date())) ?? Date()
+            breakSeconds = 3600
             bonusAmount = 0
         }
         
@@ -741,7 +819,7 @@ struct AddEditWorkDayView: View {
                     type: draft.type,
                     startTime: draft.startTime,
                     endTime: draft.endTime,
-                    breakDuration: draft.breakDuration,
+                    breakSeconds: draft.breakSeconds,
                     bonusAmount: 0,
                     note: draft.note
                 )
@@ -804,7 +882,7 @@ struct AddEditWorkDayView: View {
         startTime = range.start
         endTime = WorkDayFormDraft.time(range.end, on: date) ?? range.end
         allowsOvernight = WorkDayFormDraft.crossesMidnight(start: range.start, end: range.end)
-        breakDuration = Calendar.current.startOfDay(for: Date())
+        breakSeconds = 0
         usesFollowingRange = true
         return true
     }
@@ -814,9 +892,7 @@ struct AddEditWorkDayView: View {
         startTime = WorkDayFormDraft.time(settings.lastStartTime, on: date) ?? settings.lastStartTime
         endTime = WorkDayFormDraft.time(settings.lastEndTime, on: date) ?? settings.lastEndTime
         allowsOvernight = WorkDayFormDraft.crossesMidnight(start: settings.lastStartTime, end: settings.lastEndTime)
-        let calendar = Calendar.current
-        let midnight = calendar.startOfDay(for: Date())
-        breakDuration = calendar.date(byAdding: .second, value: Int(Self.newEntryBreakSeconds()), to: midnight) ?? Date()
+        breakSeconds = Self.newEntryBreakSeconds()
         usesFollowingRange = false
     }
 

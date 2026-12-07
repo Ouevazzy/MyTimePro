@@ -14,6 +14,8 @@ struct WorkTimerApp: App {
     // Variable pour stocker le container une fois qu'il est créé
     let container: ModelContainer
     private let isCloudKitEnabled: Bool
+    /// Aucune base n'a pu être ouverte : écran d'erreur plutôt qu'un plantage à chaque lancement.
+    private let isStoreUnavailable: Bool
 
     init() {
         let isUITesting = ProcessInfo.processInfo.arguments.contains("UI_TESTING")
@@ -29,6 +31,9 @@ struct WorkTimerApp: App {
 
         let schema = Schema([WorkDay.self])
         var cloudEnabled = false
+        /// La build voulait CloudKit : un repli local doit alors être signalé à l'écran.
+        var cloudRequested = false
+        var storeUnavailable = false
 
         do {
             #if DEBUG
@@ -48,6 +53,7 @@ struct WorkTimerApp: App {
                 cloudKitDatabase: .private("iCloud.jordan-payez.MyTimePro")
             )
             cloudEnabled = true
+            cloudRequested = true
             #endif
 
             container = try ModelContainer(
@@ -76,12 +82,38 @@ struct WorkTimerApp: App {
                 container.mainContext.autosaveEnabled = false
                 AppLogger.warning("ModelContainer de secours initialisé (sans CloudKit)", category: AppLogger.data)
             } catch {
-                fatalError("Could not initialize ModelContainer: \(error)")
+                // Même la base locale ne s'ouvre pas (migration impossible, fichier abîmé).
+                // Le fichier reste intact sur le disque. Un conteneur vide en mémoire laisse
+                // l'app démarrer sur un écran d'erreur ; il n'est confié à aucun autre service.
+                AppLogger.error("Base locale impossible à ouvrir", category: AppLogger.data, error: error)
+                do {
+                    container = try ModelContainer(
+                        for: schema,
+                        configurations: ModelConfiguration(
+                            schema: schema,
+                            isStoredInMemoryOnly: true,
+                            allowsSave: false,
+                            cloudKitDatabase: .none
+                        )
+                    )
+                    storeUnavailable = true
+                } catch {
+                    fatalError("Could not initialize ModelContainer: \(error)")
+                }
             }
         }
 
         isCloudKitEnabled = cloudEnabled
-        AppModelContainer.shared = container
+        isStoreUnavailable = storeUnavailable
+        // Sans base réelle, montre, intentions et rappels se replient comme sans conteneur.
+        AppModelContainer.shared = storeUnavailable ? nil : container
+        if cloudRequested && !cloudEnabled && !storeUnavailable {
+            ModernCloudService.shared.markLocalFallback()
+        }
+        if storeUnavailable && !isRunningTests {
+            // Échec peut-être passager (fichier protégé avant le premier déverrouillage).
+            Task { @MainActor in StoreRecovery.start() }
+        }
 
         // Imports iCloud : rapprochement du solde et rafraîchissement des écrans.
         // Démarré tôt pour que nos propres écritures du lancement portent déjà
@@ -94,62 +126,66 @@ struct WorkTimerApp: App {
     
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                .modelContainer(container)
-                .environment(cloudService)
-                .task {
-                    // Différer les initialisations lourdes APRÈS le premier frame (Apple: cible 400ms)
-                    guard !initialSetupComplete else { return }
-                    initialSetupComplete = true
-
-                    // 🧹 Nettoyage des entrées fantômes (0h00) au lancement
-                    cleanupGhostEntries()
-                    reconcileDailyOvertime()
-                    configureTips()
-                    SiriSummaryCacheService().refresh(using: container.mainContext)
-                    SiriShortcutsHelper.shared.refreshAppShortcutParametersIfNeeded()
-                    NotificationService.shared.refreshForgottenTimerReminder()
-
-                    // Crash reporting & analytics — non bloquant
-                    CrashReporting.shared.configure()
-                    Analytics.shared.logScreenView("app_launch")
-
-                    // Service cloud — initialisé après le rendu
-                    AppLogger.info("Configuration initiale du service cloud", category: AppLogger.cloudKit)
-                    cloudService.setModelContext(container.mainContext)
-                    #if DEBUG
-                    AppLogger.debug("Mode DEBUG : CloudKit désactivé", category: AppLogger.cloudKit)
-                    #else
-                    if isCloudKitEnabled {
-                        cloudService.initialize()
-                    } else {
-                        AppLogger.warning("ModelContainer sans CloudKit — sync désactivée", category: AppLogger.cloudKit)
-                    }
-                    #endif
-                }
-                .sheet(isPresented: $firstLaunchManager.showFirstSyncInfo) {
-                    FirstSyncInfoView(isPresented: $firstLaunchManager.showFirstSyncInfo)
-                        .onDisappear {
-                            firstLaunchManager.markFirstSyncCompleted()
-                        }
-                }
-                .onChange(of: scenePhase) { _, newPhase in
-                    switch newPhase {
-                    case .active:
-                        NotificationService.shared.clearBadge()
-                        // Une expiration (essai, abonnement) n'émet aucune transaction.
-                        Task { await StoreManager.shared.refreshPurchaseStatus() }
-                        SiriSummaryCacheService().refresh(using: container.mainContext)
-                    case .background:
-                        // ⚠️ PAS de save automatique au background.
-                        // Le mainContext a autosave=false pour éviter les entrées fantômes.
-                        // Toute sauvegarde est faite explicitement (saveWorkDay, deleteWorkDay, etc.)
-                        appDelegate.scheduleBackgroundTasks()
-                    default:
-                        break
-                    }
-                }
+            if isStoreUnavailable {
+                StoreUnavailableView()
+            } else {
+                appContent
+            }
         }
+    }
+
+    private var appContent: some View {
+        ContentView()
+            .modelContainer(container)
+            .environment(cloudService)
+            .task {
+                // Différer les initialisations lourdes APRÈS le premier frame (Apple: cible 400ms)
+                guard !initialSetupComplete else { return }
+                initialSetupComplete = true
+
+                // 🧹 Nettoyage des entrées fantômes (0h00) au lancement
+                cleanupGhostEntries()
+                reconcileDailyOvertime()
+                configureTips()
+                SiriSummaryCacheService().refresh(using: container.mainContext)
+                SiriShortcutsHelper.shared.refreshAppShortcutParametersIfNeeded()
+                NotificationService.shared.refreshForgottenTimerReminder()
+
+                // Service cloud — initialisé après le rendu
+                AppLogger.info("Configuration initiale du service cloud", category: AppLogger.cloudKit)
+                cloudService.setModelContext(container.mainContext)
+                #if DEBUG
+                AppLogger.debug("Mode DEBUG : CloudKit désactivé", category: AppLogger.cloudKit)
+                #else
+                if isCloudKitEnabled {
+                    cloudService.initialize()
+                } else {
+                    AppLogger.warning("ModelContainer sans CloudKit — sync désactivée", category: AppLogger.cloudKit)
+                }
+                #endif
+            }
+            .sheet(isPresented: $firstLaunchManager.showFirstSyncInfo) {
+                FirstSyncInfoView(isPresented: $firstLaunchManager.showFirstSyncInfo)
+                    .onDisappear {
+                        firstLaunchManager.markFirstSyncCompleted()
+                    }
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                switch newPhase {
+                case .active:
+                    NotificationService.shared.clearBadge()
+                    // Une expiration (essai, abonnement) n'émet aucune transaction.
+                    Task { await StoreManager.shared.refreshPurchaseStatus() }
+                    SiriSummaryCacheService().refresh(using: container.mainContext)
+                case .background:
+                    // ⚠️ PAS de save automatique au background.
+                    // Le mainContext a autosave=false pour éviter les entrées fantômes.
+                    // Toute sauvegarde est faite explicitement (saveWorkDay, deleteWorkDay, etc.)
+                    appDelegate.scheduleBackgroundTasks()
+                default:
+                    break
+                }
+            }
     }
     
     /// Supprime les entrées fantômes : WorkDay de type travail avec 0h et sans horaires
@@ -201,10 +237,78 @@ struct WorkTimerApp: App {
     }
 }
 
-// MARK: - Preview Support
-struct MyTimeProApp_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
-            .modelContainer(for: WorkDay.self, inMemory: true)
+/// Écran minimal quand la base n'a pas pu être ouverte (voir `WorkTimerApp.init`).
+private struct StoreUnavailableView: View {
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("error.store.title".localized, systemImage: "externaldrive.badge.exclamationmark")
+        } description: {
+            Text("error.store.message".localized)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            // Échec passager : la prochaine ouverture repart d'un vrai lancement.
+            if newPhase == .background {
+                StoreRecovery.terminateIfTransient()
+            }
+        }
     }
+}
+
+// MARK: - Base verrouillée au lancement
+
+/// La base locale est protégée jusqu'au premier déverrouillage après un redémarrage.
+/// Un réveil en arrière-plan avant ce moment (push iCloud, montre, tâche planifiée,
+/// préchauffage) échoue donc à l'ouvrir, alors que le fichier est sain. Le conteneur
+/// étant figé pour toute la vie du processus, on termine le processus tant qu'il est
+/// en arrière-plan : le lancement suivant réessaie, au lieu de garder un faux écran
+/// « base impossible à ouvrir » jusqu'à une fermeture forcée.
+@MainActor
+enum StoreRecovery {
+    /// Vrai si l'ouverture a échoué alors que les données protégées étaient verrouillées.
+    private(set) static var failedWhileProtected = false
+    private static var observer: NSObjectProtocol?
+
+    static func start() {
+        let application = UIApplication.shared
+        guard !application.isProtectedDataAvailable else {
+            AppLogger.error("Base locale impossible à ouvrir (données accessibles)", category: AppLogger.data)
+            return
+        }
+        failedWhileProtected = true
+        AppLogger.warning("Base locale verrouillée : lancement avant le premier déverrouillage", category: AppLogger.data)
+
+        if application.applicationState == .background {
+            terminateIfTransient()
+            return
+        }
+        // Lancement pas encore en arrière-plan : on attend le déverrouillage.
+        observer = NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            MainActor.assumeIsolated {
+                if UIApplication.shared.applicationState == .background {
+                    terminateIfTransient()
+                }
+            }
+        }
+    }
+
+    /// Termine le processus si l'échec venait du verrouillage des données.
+    /// À n'appeler que hors écran (arrière-plan) : rien n'est perdu, aucune
+    /// écriture n'a pu avoir lieu sans base.
+    static func terminateIfTransient() {
+        guard failedWhileProtected else { return }
+        AppLogger.info("Fin du processus : la base sera rouverte au prochain lancement", category: AppLogger.data)
+        exit(0)
+    }
+}
+
+// MARK: - Preview Support
+#Preview {
+    ContentView()
+        .modelContainer(for: WorkDay.self, inMemory: true)
 }

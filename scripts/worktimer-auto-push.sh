@@ -47,10 +47,12 @@ if [[ "$behind" != "0" ]]; then
 fi
 
 if [[ -n "$(git status --porcelain)" ]]; then
-  git add -A
+  # Fichiers déjà suivis seulement : un nouveau fichier (certificat, capture,
+  # export de données) ne doit jamais être publié sans relecture.
+  git add -u
 
   if git diff --cached --quiet; then
-    log "Changes ignored by .gitignore; nothing to commit"
+    log "No tracked changes to commit (new files must be added manually)"
   else
     git commit -m "chore: auto-save WorkTimer changes $(date '+%Y-%m-%d %H:%M')" >/dev/null 2>&1 || {
       log "Commit failed"

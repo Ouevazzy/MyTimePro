@@ -68,32 +68,40 @@ final class WorkTimerUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["workdays.content"].waitForExistence(timeout: 5))
         
         // Vérifier le bouton d'ajout
-        let addButton = app.navigationBars.buttons["plus"]
-        if addButton.exists {
-            XCTAssertTrue(addButton.isEnabled)
-        }
+        let addButton = workDaysAddButton
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3), "Bouton d'ajout introuvable")
+        XCTAssertTrue(addButton.isEnabled)
     }
     
     func testAddWorkDayFlow() throws {
         app.tabBars.buttons["Journées"].tap()
         
         // Attendre le chargement
-        sleep(2)
+        XCTAssertTrue(app.descendants(matching: .any)["workdays.content"].waitForExistence(timeout: 5))
         
         // Taper sur le bouton d'ajout
-        let addButton = app.navigationBars.buttons["plus"]
-        if addButton.waitForExistence(timeout: 3) {
-            addButton.tap()
-            
-            // Vérifier que la vue d'ajout s'ouvre
-            let saveButton = app.buttons["Enregistrer"]
-            XCTAssertTrue(saveButton.waitForExistence(timeout: 3))
-            
-            // Fermer sans sauvegarder
-            if app.buttons["Annuler"].exists {
-                app.buttons["Annuler"].tap()
-            }
-        }
+        let addButton = workDaysAddButton
+        XCTAssertTrue(addButton.waitForExistence(timeout: 3), "Bouton d'ajout introuvable")
+        addButton.tap()
+        
+        // Vérifier que la vue d'ajout s'ouvre
+        let saveButton = app.buttons["Enregistrer"]
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 3), "Le formulaire d'ajout ne s'ouvre pas")
+        
+        // Fermer sans sauvegarder
+        let cancelButton = app.buttons["Annuler"].firstMatch
+        XCTAssertTrue(cancelButton.exists)
+        cancelButton.tap()
+        XCTAssertTrue(saveButton.waitForNonExistence(timeout: 3))
+    }
+    
+    /// Bouton « + » de la liste des journées. Il n'a pas d'identifiant
+    /// d'accessibilité : on le trouve par son libellé VoiceOver
+    /// (« Ajouter une journée », ou « Ajouter » pour le symbole seul).
+    private var workDaysAddButton: XCUIElement {
+        app.navigationBars.buttons
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Ajouter"))
+            .firstMatch
     }
     
     // MARK: - Calendar View Tests
@@ -245,11 +253,11 @@ final class WorkTimerUITests: XCTestCase {
         let navBar = app.navigationBars["Statistiques"]
         XCTAssertTrue(navBar.waitForExistence(timeout: 5))
         
-        // Vérifier la navigation entre les années
-        let nextYearButton = app.buttons["chevron.right"]
-        if nextYearButton.waitForExistence(timeout: 3) {
-            // Navigation OK
-        }
+        // Vérifier la navigation entre les années (libellés VoiceOver des flèches)
+        let nextYearButton = app.buttons["Année suivante"]
+        XCTAssertTrue(nextYearButton.waitForExistence(timeout: 3), "Bouton « Année suivante » introuvable")
+        nextYearButton.tap()
+        XCTAssertTrue(app.buttons["Année précédente"].waitForExistence(timeout: 3))
     }
     
     // MARK: - Settings View Tests
@@ -267,20 +275,24 @@ final class WorkTimerUITests: XCTestCase {
     
     func testNotificationSettings() throws {
         app.tabBars.buttons["Réglages"].tap()
-        sleep(2)
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
         
-        // Chercher le bouton des notifications
-        let notificationButton = app.buttons["Notifications"]
-        if notificationButton.waitForExistence(timeout: 3) {
-            notificationButton.tap()
-            
-            // Vérifier la vue des notifications
-            let notificationNav = app.navigationBars["Notifications"]
-            XCTAssertTrue(notificationNav.waitForExistence(timeout: 3))
-            
-            // Retour
-            app.navigationBars.buttons.element(boundBy: 0).tap()
-        }
+        // Le bouton des notifications est dans la carte « Fonctionnalités », repliée au départ
+        let features = app.buttons["Fonctionnalités"].firstMatch
+        reveal(features)
+        XCTAssertTrue(features.exists, "Carte « Fonctionnalités » introuvable")
+        features.tap()
+        
+        let notificationButton = app.buttons
+            .containing(NSPredicate(format: "label BEGINSWITH %@", "Notifications"))
+            .firstMatch
+        XCTAssertTrue(notificationButton.waitForExistence(timeout: 3), "Bouton des notifications introuvable")
+        reveal(notificationButton)
+        notificationButton.tap()
+        
+        // Vérifier la vue des notifications
+        let notificationNav = app.navigationBars["Notifications"]
+        XCTAssertTrue(notificationNav.waitForExistence(timeout: 3))
     }
     
     // MARK: - PDF Export Tests
@@ -336,7 +348,7 @@ final class WorkTimerUITests: XCTestCase {
     func testVoiceOverNavigation() throws {
         // Simuler la navigation VoiceOver en vérifiant l'accessibilité des éléments
         app.tabBars.buttons["Journées"].tap()
-        sleep(2)
+        XCTAssertTrue(app.descendants(matching: .any)["workdays.content"].waitForExistence(timeout: 5))
         
         // Vérifier que les éléments principaux sont accessibles
         let navBar = app.navigationBars.firstMatch
@@ -367,14 +379,13 @@ final class WorkTimerUITests: XCTestCase {
     
     func testScrollingInSettings() throws {
         app.tabBars.buttons["Réglages"].tap()
-        sleep(2)
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
         
         let scrollView = app.scrollViews.firstMatch
-        XCTAssertTrue(scrollView.exists)
+        XCTAssertTrue(scrollView.waitForExistence(timeout: 3))
         
         // Scroll down
         scrollView.swipeUp()
-        sleep(1)
         
         // Scroll up
         scrollView.swipeDown()
@@ -384,7 +395,7 @@ final class WorkTimerUITests: XCTestCase {
     
     func testToggleInteraction() throws {
         app.tabBars.buttons["Réglages"].tap()
-        sleep(2)
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
         
         // Chercher un toggle (heures décimales par exemple)
         let toggles = app.switches
@@ -393,7 +404,6 @@ final class WorkTimerUITests: XCTestCase {
             if firstToggle.exists && firstToggle.isEnabled {
                 let initialValue = firstToggle.value as? String
                 firstToggle.tap()
-                sleep(1)
                 
                 // Remettre la valeur initiale
                 if firstToggle.value as? String != initialValue {
@@ -411,7 +421,7 @@ extension WorkTimerUITests {
     func testTakeScreenshots() throws {
         // Home
         app.tabBars.buttons["Accueil"].tap()
-        sleep(2)
+        XCTAssertTrue(app.descendants(matching: .any)["home.content"].waitForExistence(timeout: 5))
         let homeScreenshot = app.screenshot()
         let homeAttachment = XCTAttachment(screenshot: homeScreenshot)
         homeAttachment.name = "Home"
@@ -420,7 +430,7 @@ extension WorkTimerUITests {
         
         // Work Days
         app.tabBars.buttons["Journées"].tap()
-        sleep(2)
+        XCTAssertTrue(app.descendants(matching: .any)["workdays.content"].waitForExistence(timeout: 5))
         let daysScreenshot = app.screenshot()
         let daysAttachment = XCTAttachment(screenshot: daysScreenshot)
         daysAttachment.name = "WorkDays"
@@ -429,7 +439,7 @@ extension WorkTimerUITests {
         
         // Calendar
         app.tabBars.buttons["Calendrier"].tap()
-        sleep(2)
+        XCTAssertTrue(app.buttons["calendar.add"].waitForExistence(timeout: 5))
         let calendarScreenshot = app.screenshot()
         let calendarAttachment = XCTAttachment(screenshot: calendarScreenshot)
         calendarAttachment.name = "Calendar"
@@ -438,7 +448,7 @@ extension WorkTimerUITests {
         
         // Stats
         app.tabBars.buttons["Statistiques"].tap()
-        sleep(2)
+        XCTAssertTrue(app.navigationBars["Statistiques"].waitForExistence(timeout: 5))
         let statsScreenshot = app.screenshot()
         let statsAttachment = XCTAttachment(screenshot: statsScreenshot)
         statsAttachment.name = "Stats"
@@ -447,7 +457,7 @@ extension WorkTimerUITests {
         
         // Settings
         app.tabBars.buttons["Réglages"].tap()
-        sleep(2)
+        XCTAssertTrue(app.navigationBars["Réglages"].waitForExistence(timeout: 5))
         let settingsScreenshot = app.screenshot()
         let settingsAttachment = XCTAttachment(screenshot: settingsScreenshot)
         settingsAttachment.name = "Settings"

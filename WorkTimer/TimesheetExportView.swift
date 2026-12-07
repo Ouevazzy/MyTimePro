@@ -17,6 +17,7 @@ struct TimesheetExportView: View {
     @AppStorage("userProfile.company") private var userCompany = ""
     @AppStorage("timesheet.period") private var period: Timesheet.Period = .week
     @State private var date = Date()
+    @State private var didChooseOpeningDate = false
     @State private var useDecimalHours = UserSettings.shared.useDecimalHours
     @State private var includeNotes = false
     @State private var document: TimesheetDocument?
@@ -54,15 +55,17 @@ struct TimesheetExportView: View {
                 }
                 .pickerStyle(.segmented)
 
-                HStack {
-                    stepButton(-1, icon: "chevron.left", label: "timesheet.previous")
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("timesheet.period.title")
-                    stepButton(1, icon: "chevron.right", label: "timesheet.next")
-                }
+                // Sélecteur de période commun aux autres écrans (Journées, Statistiques…).
+                PeriodNavigator(
+                    title: title,
+                    previousLabel: "timesheet.previous".localized,
+                    nextLabel: "timesheet.next".localized,
+                    previousIdentifier: "timesheet.previous",
+                    nextIdentifier: "timesheet.next",
+                    titleIdentifier: "timesheet.period.title",
+                    onPrevious: { step(-1) },
+                    onNext: { step(1) }
+                )
             }
 
             Section("export.section.info".localized) {
@@ -124,6 +127,7 @@ struct TimesheetExportView: View {
                 Button("action.done".localized) { isEditing = false }
             }
         }
+        .onAppear(perform: openOnUsefulPeriod)
         .task(id: request) { await generate() }
         .sheet(isPresented: $showPreview) {
             if let document {
@@ -146,18 +150,28 @@ struct TimesheetExportView: View {
         .withErrorHandling()
     }
 
-    private func stepButton(_ offset: Int, icon: String, label: String) -> some View {
-        Button {
-            let component: Calendar.Component = period == .week ? .weekOfYear : .month
-            date = Timesheet.calendar.date(byAdding: component, value: offset, to: date) ?? date
-        } label: {
-            Image(systemName: icon)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+    /// Semaine ou mois précédent (-1) ou suivant (+1).
+    private func step(_ offset: Int) {
+        let component: Calendar.Component = period == .week ? .weekOfYear : .month
+        date = Timesheet.calendar.date(byAdding: component, value: offset, to: date) ?? date
+    }
+
+    /// Une seule fois à l'ouverture : la période qu'on envoie en général
+    /// plutôt que la période en cours, souvent encore vide.
+    private func openOnUsefulPeriod() {
+        guard !didChooseOpeningDate else { return }
+        didChooseOpeningDate = true
+        let now = Date()
+        var currentWeekIsEmpty = false
+        if period == .week {
+            let interval = Timesheet.interval(.week, containing: now)
+            let start = interval.start, end = interval.end
+            let descriptor = FetchDescriptor<WorkDay>(
+                predicate: #Predicate { $0.date >= start && $0.date < end && !$0.isDeleted }
+            )
+            currentWeekIsEmpty = ((try? modelContext.fetchCount(descriptor)) ?? 1) == 0
         }
-        .buttonStyle(.borderless)
-        .accessibilityLabel(label.localized)
-        .accessibilityIdentifier(label)
+        date = Timesheet.openingDate(for: period, now: now, currentPeriodIsEmpty: currentWeekIsEmpty)
     }
 
     private func generate() async {
@@ -169,7 +183,7 @@ struct TimesheetExportView: View {
         let options = Timesheet.Options(
             employee: request.name, company: request.company,
             useDecimalHours: useDecimalHours, includeNotes: includeNotes,
-            locale: .current // langue de l'app et région du téléphone
+            locale: PDFService.shared.reportLocale // langue de l'app et région du téléphone, comme le rapport PDF
         )
         let exporter = ExportDataActor(modelContainer: modelContext.container)
         do {
@@ -180,6 +194,24 @@ struct TimesheetExportView: View {
         } catch {
             guard !Task.isCancelled else { return }
             ErrorManager.shared.handleExportError(error.localizedDescription)
+        }
+    }
+}
+
+extension Timesheet {
+    /// Date sur laquelle s'ouvrent la feuille d'heures et l'export PDF mensuel.
+    /// Mois : jusqu'au 10, le mois précédent. Semaine : la précédente si la
+    /// semaine en cours est encore vide.
+    static func openingDate(
+        for period: Period, now: Date, currentPeriodIsEmpty: Bool, calendar: Calendar = Timesheet.calendar
+    ) -> Date {
+        switch period {
+        case .month:
+            guard calendar.component(.day, from: now) <= 10 else { return now }
+            return calendar.date(byAdding: .month, value: -1, to: now) ?? now
+        case .week:
+            guard currentPeriodIsEmpty else { return now }
+            return calendar.date(byAdding: .weekOfYear, value: -1, to: now) ?? now
         }
     }
 }

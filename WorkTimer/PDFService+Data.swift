@@ -40,15 +40,16 @@ extension PDFService {
         return colors[index % colors.count]
     }
     
-    func calculateStats(_ workDays: [WorkDay], for date: Date = Date(), useDecimalHours: Bool = UserSettings.shared.useDecimalHours, vacationHistory: [WorkDay]? = nil) -> PDFStats {
+    func calculateStats(_ workDays: [WorkDay], for date: Date = Date(), useDecimalHours: Bool = UserSettings.shared.useDecimalHours, vacationHistory: [WorkDay]? = nil, vacationSettings: VacationSettingsSnapshot? = nil) -> PDFStats {
         let calendar = Calendar.current
         let year = calendar.component(.year, from: date)
         
         let yearWorkDays = workDays.filter { calendar.component(.year, from: $0.date) == year }
         
+        // Même règle que les autres écrans : le travail et les anciennes formations.
         let workDaysCount = Set(
             yearWorkDays
-                .filter { $0.type == .work }
+                .filter { $0.type.countsAsWorkedTime }
                 .map { calendar.startOfDay(for: $0.date) }
         ).count
         let vacationDays = yearWorkDays.reduce(0.0) { total, day in
@@ -66,7 +67,7 @@ extension PDFService {
         let totalBonus = yearWorkDays.reduce(0.0) { $0 + $1.bonusAmount }
         
         for day in yearWorkDays {
-            if day.type == .work {
+            if day.type.countsAsWorkedTime {
                 totalHours += day.totalHours
             }
             totalOvertime += day.overtimeSeconds
@@ -74,16 +75,15 @@ extension PDFService {
         
         let averageDailyHours = workDaysCount > 0 ? totalHours / Double(workDaysCount) : 0
         
-        // Calculer les statistiques complètes de vacances avec report
-        // Utiliser TOUS les workDays pour le calcul du report
-        let settings = UserSettings.shared
-        let entitlement = Double(settings.annualVacationDays)
-        let startYear = calendar.component(.year, from: settings.vacationStartDate)
-        let vacationStatsTuple = VacationCalculations.remainingStats(for: year, workDays: vacationHistory ?? workDays, annualEntitlement: entitlement)
+        // Solde des congés avec report : l'historique des congés (vacationHistory)
+        // et les réglages figés avant l'export, sans relire UserSettings ici.
+        let settings = vacationSettings ?? .current(calendar: calendar)
+        let ledger = VacationLedger(workDays: vacationHistory ?? workDays, settings: settings, calendar: calendar)
+            .stats(for: year)
         
         // Pour l'année de début, les droits sont 0 (tout est dans le solde initial / carryIn)
-        let annualForDisplay = (year == startYear) ? 0 : entitlement
-        let vacationStats = (used: vacationStatsTuple.used, remaining: vacationStatsTuple.remaining, carryIn: vacationStatsTuple.carryIn, annual: annualForDisplay)
+        let annualForDisplay = (year == settings.startYear) ? 0 : settings.annualDays
+        let vacationStats = (used: ledger.used, remaining: ledger.remaining, carryIn: ledger.carryIn, annual: annualForDisplay)
         
         return PDFStats(
             workDays: workDaysCount,
@@ -107,7 +107,7 @@ extension PDFService {
         
         var monthlyHours: [Int: Double] = [:]
         
-        for workDay in workDays where workDay.type == .work {
+        for workDay in workDays where workDay.type.countsAsWorkedTime {
             let month = calendar.component(.month, from: workDay.date)
             monthlyHours[month, default: 0] += workDay.totalHours
         }
@@ -184,14 +184,45 @@ extension PDFService {
     
     // MARK: - Formatting Utils
 
-    /// Langue du rapport : celle de l'app, pour que dates et textes concordent.
+    /// Langue de l'app (textes, noms de mois) et région du téléphone (séparateur
+    /// décimal, ordre des dates), comme dans l'app : « fr » en Suisse donne fr_CH.
     var reportLocale: Locale {
-        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr")
+        Self.reportLocale(language: Bundle.main.preferredLocalizations.first ?? "fr", region: Locale.current.region)
+    }
+
+    static func reportLocale(language identifier: String, region: Locale.Region?) -> Locale {
+        let language = Locale.Language(identifier: identifier)
+        return Locale(languageCode: language.languageCode, script: language.script, languageRegion: region ?? language.region)
+    }
+
+    /// Singulier ou pluriel, une clé par forme comme ailleurs dans l'app.
+    /// Français : 0 et 1 (partie entière) au singulier, « 0 jour », « 1,5 jour ».
+    /// Anglais et allemand : seulement 1 écrit sans décimale, « 1 day » mais « 1.0 days ».
+    static func usesSingular(_ value: Double, showsDecimals: Bool, locale: Locale) -> Bool {
+        if locale.language.languageCode == .french {
+            return abs(value) < 2
+        }
+        return !showsDecimals && value == 1
     }
 
     /// « 1 jour » / « 3 jours » dans la langue de l'app.
     func daysText(_ count: Int) -> String {
-        (count == 1 ? "pdf.days.one" : "pdf.days.other").localized(count)
+        let key = Self.usesSingular(Double(count), showsDecimals: false, locale: reportLocale) ? "pdf.days.one" : "pdf.days.other"
+        return key.localized(count)
+    }
+
+    /// « 0,5 jour » / « 12,5 jours », une décimale, nombre selon la locale du rapport.
+    func decimalDaysText(_ days: Double) -> String {
+        let locale = reportLocale
+        let key = Self.usesSingular(days, showsDecimals: true, locale: locale) ? "pdf.days.decimal.one" : "pdf.days.decimal"
+        return String(format: key.localized, locale: locale, days)
+    }
+
+    /// Montant dans la devise du téléphone, écrit selon la locale du rapport.
+    func currencyText(_ amount: Double) -> String {
+        amount.formatted(.currency(code: Locale.current.currency?.identifier ?? "EUR")
+            .precision(.fractionLength(0...2))
+            .locale(reportLocale))
     }
     
     func formatMonth(_ date: Date) -> String {

@@ -19,7 +19,7 @@ enum TimerWidgetAction: String {
 
 /// État du chrono publié par l'app dans l'App Group, lu par le widget et la commande.
 struct SharedTimerState: Equatable {
-    static let appGroupID = "group.jordan-payez.MyTimePro"
+    static let appGroupID = SharedKeys.appGroupID
     static let widgetKind = "WorkTimerTimerWidget"
     static let controlKind = "jordan-payez.MyTimePro.timerControl"
 

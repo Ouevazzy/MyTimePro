@@ -38,6 +38,10 @@ enum WatchKeys {
     static let useDecimalHours = "useDecimalHours"
     static let currencyCode = "currencyCode"
     static let hourlyRate = "hourlyRate"
+    // Dernières heures saisies, proposées par la montre à l'ajout d'une journée
+    static let lastStartMinutes = "lastStartMinutes"  // Int, minutes depuis minuit
+    static let lastEndMinutes = "lastEndMinutes"      // Int, minutes depuis minuit
+    static let lastBreakSeconds = "lastBreakSeconds"  // Double, secondes
 }
 
 final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
@@ -107,6 +111,7 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
             WatchKeys.hourlyRate: UserSettings.shared.hourlyRate(for: Date()),
             WatchKeys.currencyCode: Locale.current.currency?.identifier ?? "EUR"
         ]
+        payload.merge(Self.lastTimesContext(from: UserSettings.shared)) { _, new in new }
         payload[WatchKeys.timerStart] = timer.startDate?.timeIntervalSince1970 ?? 0
         payload[WatchKeys.timerPauseStartedAt] = timer.pauseStartedAt?.timeIntervalSince1970 ?? 0
         // Rend chaque contexte unique : si un arrêt est refusé, la montre doit
@@ -115,6 +120,31 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
 
         payload["lastTimerCommandID"] = UserDefaults.standard.string(forKey: "watch.lastTimerCommandID")
         try? session.updateApplicationContext(payload)
+    }
+
+    /// Dernières heures saisies (début, fin, pause) pour pré-remplir l'ajout d'une
+    /// journée sur la montre. Les heures partent en minutes depuis minuit : la date
+    /// enregistrée avec elles n'a pas de sens pour la montre.
+    static func lastTimesContext(from settings: UserSettings, calendar: Calendar = .current) -> [String: Any] {
+        lastTimesContext(
+            start: settings.lastStartTime,
+            end: settings.lastEndTime,
+            breakDuration: settings.lastBreakDuration,
+            calendar: calendar
+        )
+    }
+
+    static func lastTimesContext(start: Date, end: Date, breakDuration: TimeInterval, calendar: Calendar = .current) -> [String: Any] {
+        [
+            WatchKeys.lastStartMinutes: minutesSinceMidnight(start, calendar: calendar),
+            WatchKeys.lastEndMinutes: minutesSinceMidnight(end, calendar: calendar),
+            WatchKeys.lastBreakSeconds: max(0, breakDuration)
+        ]
+    }
+
+    private static func minutesSinceMidnight(_ date: Date, calendar: Calendar) -> Int {
+        let components = calendar.dateComponents([.hour, .minute], from: date)
+        return (components.hour ?? 0) * 60 + (components.minute ?? 0)
     }
 
     // MARK: - Commandes ← montre

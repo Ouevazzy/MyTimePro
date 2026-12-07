@@ -75,7 +75,7 @@ struct PrivacySettingsSection: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding().background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+            .padding().dsNestedSurface()
         }
         .buttonStyle(.plain)
     }
@@ -89,7 +89,7 @@ struct PrivacySettingsSection: View {
             Text("settings.privacy.dataControl.message".localized)
                 .font(.caption).foregroundStyle(.secondary)
         }
-        .padding().background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+        .padding().dsNestedSurface()
     }
 }
 

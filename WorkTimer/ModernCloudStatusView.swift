@@ -11,6 +11,7 @@ struct ModernCloudStatusView: View {
     
     // État local de l'interface
     @State private var showDetails = false
+    @State private var showRelaunchInfo = false
     
     var body: some View {
         VStack(spacing: 12) {
@@ -72,12 +73,23 @@ struct ModernCloudStatusView: View {
             
             // Boutons d'action
             HStack(spacing: 20) {
-                SyncButton(
-                    title: "cloud.sync.button".localized,
-                    icon: "arrow.triangle.2.circlepath",
-                    isLoading: isSyncing
-                ) {
-                    syncAction()
+                if cloudService.isUsingLocalFallback {
+                    // La synchronisation ne peut redémarrer qu'avec un nouveau lancement.
+                    SyncButton(
+                        title: "action.retry".localized,
+                        icon: "arrow.clockwise"
+                    ) {
+                        showRelaunchInfo = true
+                    }
+                } else {
+                    // SwiftData synchronise seul : ce bouton vérifie le compte iCloud.
+                    SyncButton(
+                        title: "cloud.check.button".localized,
+                        icon: "arrow.triangle.2.circlepath",
+                        isLoading: isSyncing
+                    ) {
+                        checkAction()
+                    }
                 }
 
                 SyncButton(
@@ -94,6 +106,11 @@ struct ModernCloudStatusView: View {
         .dsContentSurface(cornerRadius: DS.Radius.card)
         .sheet(isPresented: $showDetails) {
             CloudStatusDetailsView()
+        }
+        .alert("cloud.relaunch.title".localized, isPresented: $showRelaunchInfo) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text("cloud.relaunch.message".localized)
         }
     }
     
@@ -112,9 +129,10 @@ struct ModernCloudStatusView: View {
         return formatter.localizedString(for: date, relativeTo: Date())
     }
 
-    private func syncAction() {
+    /// Les erreurs éventuelles s'affichent dans l'état et le message ci-dessus.
+    private func checkAction() {
         Task {
-            try? await cloudService.sendChanges()
+            await cloudService.refreshICloudStatus()
         }
     }
 }
@@ -190,44 +208,24 @@ struct CloudStatusDetailsView: View {
                     }
                 }
                 
-                // Section Actions
-                Section("cloud.section.actions".localized) {
-                    Button {
-                        syncAction()
-                        dismiss()
-                    } label: {
-                        Label("cloud.syncNow".localized, systemImage: "arrow.triangle.2.circlepath")
-                    }
-
-                    Button {
-                        // Cette fonctionnalité est automatiquement gérée par SwiftData,
-                        // mais nous gardons ce bouton pour rassurer l'utilisateur
-                        showSimulatedRestoreAlert()
-                    } label: {
-                        Label("cloud.restore".localized, systemImage: "arrow.clockwise")
-                    }
-                }
-                
-                // Section Avancé pour le dépannage
-                Section("cloud.section.advanced".localized) {
-                    Button(role: .destructive) {
-                        showResetConfirmation = true
-                    } label: {
-                        Label("cloud.reset".localized, systemImage: "exclamationmark.arrow.triangle.2.circlepath")
-                            .foregroundStyle(.red)
-                    }
-                    .confirmationDialog(
-                        "cloud.reset.title".localized,
-                        isPresented: $showResetConfirmation,
-                        titleVisibility: .visible
-                    ) {
-                        Button("cloud.reset.confirm".localized, role: .destructive) {
-                            resetCloudKitAction()
-                            dismiss()
+                // Synchronisation automatique : ni restauration ni réinitialisation
+                // manuelles, SwiftData s'en charge. Seule la vérification du compte reste.
+                Section {
+                    if cloudService.isUsingLocalFallback {
+                        Text("cloud.relaunch.message".localized)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Button {
+                            checkAction()
+                        } label: {
+                            Label("cloud.check.button".localized, systemImage: "arrow.triangle.2.circlepath")
                         }
-                        Button("action.cancel".localized, role: .cancel) { }
-                    } message: {
-                        Text("cloud.reset.message".localized)
+                    }
+                } header: {
+                    Text("cloud.auto.title".localized)
+                } footer: {
+                    if !cloudService.isUsingLocalFallback {
+                        Text("cloud.auto.message".localized)
                     }
                 }
                 
@@ -252,19 +250,7 @@ struct CloudStatusDetailsView: View {
                     }
                 }
             }
-            .alert("cloud.restore.alert.title".localized, isPresented: $showingRestoreAlert) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text("cloud.restore.alert.message".localized)
-            }
         }
-    }
-    
-    @State private var showingRestoreAlert = false
-    @State private var showResetConfirmation = false
-    
-    private func showSimulatedRestoreAlert() {
-        showingRestoreAlert = true
     }
     
     private func formatDate(_ date: Date) -> String {
@@ -274,14 +260,11 @@ struct CloudStatusDetailsView: View {
         return formatter.string(from: date)
     }
     
-    private func syncAction() {
+    /// Le résultat (ou l'erreur) s'affiche dans la section Statut.
+    private func checkAction() {
         Task {
-            try? await cloudService.sendChanges()
+            await cloudService.refreshICloudStatus()
         }
-    }
-    
-    private func resetCloudKitAction() {
-        cloudService.resetCloudKitInitialization()
     }
 }
 
@@ -353,9 +336,9 @@ struct FirstSyncInfoView: View {
         }
         .padding()
         .onAppear {
-            // Demander une synchronisation dès l'affichage
+            // Vérifier le compte iCloud dès l'affichage
             animateIcon = !reduceMotion
-            cloudService.requestSync()
+            Task { await cloudService.refreshICloudStatus() }
         }
     }
 }

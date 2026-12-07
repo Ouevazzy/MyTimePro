@@ -7,25 +7,28 @@
 
 import SwiftUI
 
-struct QuickAddButton: View {
-    @State private var showAddSheet = false
-    @State private var bounce = 0
+/// Bouton « + » d'ajout d'une journée, identique dans tous les onglets :
+/// symbole seul dans la barre de navigation, à la place de l'action principale.
+struct AddWorkDayButton: View {
+    /// Identifiant propre à chaque onglet (tests d'interface).
+    let accessibilityIdentifier: String
+    let action: @MainActor () -> Void
 
     var body: some View {
-        Button {
+        Button("calendar.day.add".localized, systemImage: "plus", action: action)
+            .accessibilityIdentifier(accessibilityIdentifier)
+    }
+}
+
+/// Saisie rapide de l'accueil : le bouton commun, avec sa feuille de saisie.
+struct QuickAddButton: View {
+    @State private var showAddSheet = false
+
+    var body: some View {
+        AddWorkDayButton(accessibilityIdentifier: "home.add") {
             Haptic.impact(.medium)
-            bounce += 1
             showAddSheet = true
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 22, weight: .semibold))
-                .frame(width: DS.Touch.minSize, height: DS.Touch.minSize)
-                .contentShape(Circle())
-                .symbolEffect(.bounce, value: bounce)
         }
-        .buttonStyle(.glassProminent)
-        .clipShape(Circle())
-        .accessibilityLabel("action.add".localized)
         .sheet(isPresented: $showAddSheet) {
             NavigationStack {
                 AddEditWorkDayView(workDay: WorkDay(
@@ -41,7 +44,7 @@ extension View {
     /// Une commande de navigation ne recouvre pas les données des cartes.
     func quickAddToolbar() -> some View {
         toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .primaryAction) {
                 QuickAddButton()
             }
         }

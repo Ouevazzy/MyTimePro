@@ -8,7 +8,7 @@ enum DS {
 
     // MARK: - Corner Radius
     enum Radius {
-        /// Petits éléments : badges, tags, barres de progression (6pt)
+        /// Petits éléments : badges, tags, barres de progression (8pt)
         static let small: CGFloat = 8
         /// Éléments moyens : boutons, champs, cellules de liste (12pt)
         static let medium: CGFloat = 12
@@ -78,17 +78,11 @@ enum DS {
         // Couleurs d'état
         static let positive = Color("PositiveBalance")
         static let negative = Color("NegativeBalance")
-        static let neutral = Color.secondary
         static let secondaryText = Color.primary.opacity(0.72)
 
         static func balance(_ value: Double) -> Color {
             value > 0 ? positive : value < 0 ? negative : .primary
         }
-
-        // Opacités standardisées pour les backgrounds
-        static let backgroundOpacity: Double = 0.12
-        static let hoverOpacity: Double = 0.08
-        static let borderOpacity: Double = 0.15
     }
 
     // MARK: - Animations
@@ -167,12 +161,11 @@ enum DS {
         static let tintedBorder: Double = 0.3
     }
 
-    // MARK: - Surfaces
-    enum Glass {
-        /// Intensité de la teinte sémantique appliquée au verre.
-        static let tintStrength: Double = 0.16
-        /// Distance de fusion entre plusieurs surfaces Liquid Glass proches.
-        static let groupSpacing: CGFloat = 20
+    // MARK: - Surfaces opaques
+    enum Surface {
+        /// Encadré imbriqué dans une carte de contenu (champ, ligne désactivée).
+        /// Contrairement à systemGray6, il se distingue de la carte en mode sombre.
+        static let nested = Color(.tertiarySystemGroupedBackground)
     }
 }
 
@@ -194,16 +187,19 @@ extension View {
         ))
     }
 
+    /// Fond d'un encadré placé dans une carte `dsContentSurface()` : reste visible
+    /// en mode sombre, avec le rayon standard des champs.
+    func dsNestedSurface(cornerRadius: CGFloat = DS.Radius.medium) -> some View {
+        background(
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(DS.Surface.nested)
+        )
+    }
+
     /// Couche 1 de la hiérarchie de profondeur : fond d'écran dégradé subtil.
     /// Retombe sur un fond uni si `reduceTransparency` est activé.
     func dsScreenBackground(_ tint: Color = .blue) -> some View {
         modifier(DSScreenBackgroundModifier(tint: tint))
-    }
-
-    func dsGlassEffectGroup(spacing: CGFloat? = DS.Glass.groupSpacing) -> some View {
-        DSGlassEffectGroup(spacing: spacing) {
-            self
-        }
     }
 
     /// Largeur de lecture : en largeur régulière (iPad, paysage), le contenu est limité
@@ -262,22 +258,6 @@ extension View {
                 reduceMotion ? nil : DS.Animation.appear.delay(Double(index) * 0.06),
                 value: animate
             )
-    }
-}
-
-struct DSGlassEffectGroup<Content: View>: View {
-    let spacing: CGFloat?
-    let content: Content
-
-    init(spacing: CGFloat? = DS.Glass.groupSpacing, @ViewBuilder content: () -> Content) {
-        self.spacing = spacing
-        self.content = content()
-    }
-
-    var body: some View {
-        GlassEffectContainer(spacing: spacing) {
-            content
-        }
     }
 }
 

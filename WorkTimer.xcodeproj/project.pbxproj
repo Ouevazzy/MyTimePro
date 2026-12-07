@@ -71,7 +71,6 @@
 /* Begin PBXFileReference section */
 		172C0F4F2D0A22830006B730 /* WorkTimer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WorkTimer.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		177F5D172EE1945800EEEA4F /* WorkTimerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WorkTimerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		17ABFFD62FD873E9002C17DA /* WorkTimer.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WorkTimer.entitlements; sourceTree = "<group>"; };
 		17C38E722FB5BBBF009B8198 /* StoreKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = StoreKit.framework; path = System/Library/Frameworks/StoreKit.framework; sourceTree = SDKROOT; };
 		A10000000000000000000001 /* WorkTimerWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WorkTimerWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000001 /* WorkTimerUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WorkTimerUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -99,7 +98,9 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				HoursFormatter.swift,
+				SharedKeys.swift,
 				TimerIntents.swift,
+				WorkWeek.swift,
 			);
 			target = 172C0F4E2D0A22830006B730 /* WorkTimer */;
 		};
@@ -198,7 +199,6 @@
 				A30000000000000000000002 /* WorkTimerWatch */,
 				17C38E712FB5BBBF009B8198 /* Frameworks */,
 				172C0F502D0A22830006B730 /* Products */,
-				17ABFFD62FD873E9002C17DA /* WorkTimer.entitlements */,
 			);
 			sourceTree = "<group>";
 		};

@@ -1,34 +1,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Haptic Feedback Extensions
-extension View {
-    /// Ajoute un retour haptique lors d'un tap
-    func hapticFeedback(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) -> some View {
-        self.simultaneousGesture(
-            TapGesture().onEnded { _ in
-                UIImpactFeedbackGenerator(style: style).impactOccurred()
-            }
-        )
-    }
-    
-    /// Modifieur pour ajouter un tap avec retour haptique
-    func hapticOnTap(style: UIImpactFeedbackGenerator.FeedbackStyle = .medium, action: @escaping () -> Void) -> some View {
-        Button(action: {
-            UIImpactFeedbackGenerator(style: style).impactOccurred()
-            action()
-        }) {
-            self
-        }
-        .buttonStyle(.plain)
-    }
-    
-    /// Déclenche un retour haptique de notification
-    func hapticNotification(_ type: UINotificationFeedbackGenerator.FeedbackType) {
-        UINotificationFeedbackGenerator().notificationOccurred(type)
-    }
-}
-
 // MARK: - Haptic Helper
 struct Haptic {
     static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .medium) {
@@ -58,21 +30,6 @@ extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
 }
 
-// MARK: - Content Surface Card
-struct LiquidGlassCard<Content: View>: View {
-    let content: Content
-    
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-    
-    var body: some View {
-        content
-            .padding()
-            .dsContentSurface(cornerRadius: DS.Radius.large)
-    }
-}
-
 // MARK: - Empty State View
 struct EmptyStateView: View {
     let icon: String
@@ -98,104 +55,6 @@ struct EmptyStateView: View {
     }
 }
 
-// MARK: - Shimmer Effect
-struct ShimmerModifier: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var phase: CGFloat = 0
-    
-    func body(content: Content) -> some View {
-        content
-            .overlay(
-                LinearGradient(
-                    colors: [
-                        .clear,
-                        .white.opacity(0.3),
-                        .clear
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .offset(x: phase)
-                .mask(content)
-            )
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
-                    phase = 400
-                }
-            }
-    }
-}
-
-extension View {
-    func shimmer() -> some View {
-        modifier(ShimmerModifier())
-    }
-}
-
-// MARK: - Bounce Animation
-extension View {
-    func bounceOnAppear(delay: Double = 0) -> some View {
-        self.modifier(BounceOnAppearModifier(delay: delay))
-    }
-}
-
-struct BounceOnAppearModifier: ViewModifier {
-    let delay: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var animate = false
-    
-    func body(content: Content) -> some View {
-        content
-            .opacity(animate ? 1 : 0)
-            .offset(y: reduceMotion || animate ? 0 : 20)
-            .scaleEffect(reduceMotion || animate ? 1 : 0.9)
-            .animation(
-                reduceMotion ? .easeOut(duration: 0.12).delay(delay) : .spring(response: 0.5, dampingFraction: 0.7).delay(delay),
-                value: animate
-            )
-            .onAppear {
-                animate = true
-            }
-    }
-}
-
-// MARK: - Slide Transition
-extension AnyTransition {
-    static var slideFromBottom: AnyTransition {
-        .asymmetric(
-            insertion: .move(edge: .bottom).combined(with: .opacity),
-            removal: .move(edge: .bottom).combined(with: .opacity)
-        )
-    }
-    
-    static var slideFromTop: AnyTransition {
-        .asymmetric(
-            insertion: .move(edge: .top).combined(with: .opacity),
-            removal: .move(edge: .top).combined(with: .opacity)
-        )
-    }
-    
-    static var scaleAndFade: AnyTransition {
-        .asymmetric(
-            insertion: .scale(scale: 0.9).combined(with: .opacity),
-            removal: .scale(scale: 0.9).combined(with: .opacity)
-        )
-    }
-}
-
-// MARK: - Conditional Modifier
-extension View {
-    @ViewBuilder
-    func `if`<Content: View>(_ condition: Bool, transform: (Self) -> Content) -> some View {
-        if condition {
-            transform(self)
-        } else {
-            self
-        }
-    }
-}
-
 // MARK: - Preview
 #Preview("Empty State") {
     EmptyStateView(
@@ -206,34 +65,3 @@ extension View {
         action: { print("Tapped") }
     )
 }
-
-#Preview("Content Surface Card") {
-    VStack(spacing: 20) {
-        LiquidGlassCard {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Image(systemName: "calendar")
-                        .foregroundStyle(.blue)
-                    Text("Année 2025")
-                        .font(.headline)
-                }
-                Divider()
-                Text("Exemple de contenu")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding()
-    }
-    .background(Color(.systemGroupedBackground))
-}
-
-
-
-
-
-
-
-
-
-
-

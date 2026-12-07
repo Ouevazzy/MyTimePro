@@ -61,10 +61,12 @@ struct ChartSummary {
 enum ChartsDataService {
 
     /// Agrège les heures par semaine de l'année (12 dernières semaines présentes).
-    /// Les heures ne comptent que le travail ; le solde additionne toutes les entrées
+    /// Les heures ne comptent que le temps travaillé (`WorkDayType.countsAsWorkedTime`) ;
+    /// le solde additionne toutes les entrées
     /// (un jour de compensation porte son solde négatif), comme `summary(from:)`.
     static func weeklyData(from workDays: [WorkDay]) -> [WeeklyHoursData] {
-        let calendar = Calendar.current
+        // Semaine ISO du lundi, comme le reste de l'app.
+        let calendar = Calendar.workWeek
 
         // Clé composite année+semaine : les 29–31 décembre (weekOfYear == 1 de
         // l'année suivante) ne fusionnent plus avec la semaine 1 de janvier.
@@ -75,7 +77,7 @@ enum ChartsDataService {
             let weekYear = calendar.component(.yearForWeekOfYear, from: day.date)
             let key = weekYear * 100 + week
             let current = weeklyDict[key] ?? (0, 0, false)
-            let isWork = day.type == .work
+            let isWork = day.type.countsAsWorkedTime
             weeklyDict[key] = (
                 current.hours + (isWork ? day.totalHours : 0),
                 current.overtime + day.overtimeSeconds,
@@ -107,7 +109,8 @@ enum ChartsDataService {
     }
 
     /// Agrège les heures par mois pour les mois contenant au moins un jour travaillé
-    /// ou un solde non nul. Les heures et le nombre de jours ne comptent que le travail ;
+    /// ou un solde non nul. Les heures et le nombre de jours ne comptent que le temps
+    /// travaillé (`WorkDayType.countsAsWorkedTime`) ;
     /// le solde additionne toutes les entrées (compensation comprise), comme `summary(from:)`.
     static func monthlyData(from workDays: [WorkDay]) -> [MonthlyHoursData] {
         let calendar = Calendar.current
@@ -122,7 +125,7 @@ enum ChartsDataService {
             let current = monthlyDict[month] ?? (0, 0, [])
             var hours = current.hours
             var dates = current.dates
-            if day.type == .work {
+            if day.type.countsAsWorkedTime {
                 hours += day.totalHours
                 dates.insert(calendar.startOfDay(for: day.date))
             }
@@ -197,8 +200,10 @@ enum ChartsDataService {
     }
 
     /// Résumé statistique de l'année (total, heures sup., jours travaillés, moyenne).
+    /// Heures et jours suivent `WorkDayType.countsAsWorkedTime` (travail et formation),
+    /// comme Statistiques et Accueil qui comptent déjà les heures de formation.
     static func summary(from workDays: [WorkDay]) -> ChartSummary {
-        let workedDays = workDays.filter { $0.type == .work }
+        let workedDays = workDays.filter { $0.type.countsAsWorkedTime }
         let totalHours = workedDays.reduce(0.0) { $0 + $1.totalHours }
         let totalOvertime = workDays.reduce(0) { $0 + $1.overtimeSeconds }
         let workDaysCount = Set(workedDays.map { Calendar.current.startOfDay(for: $0.date) }).count

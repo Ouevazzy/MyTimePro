@@ -13,6 +13,14 @@ struct DiagnosticsView: View {
     @State private var showingRecalculateAlert = false
     @State private var showingRecalculateResult = false
     @State private var recalculateResultMessage = ""
+    // Résultats calculés une fois par année choisie (et après une modification),
+    // au lieu d'être refaits à chaque rendu.
+    @State private var dataRevision = 0
+    @State private var yearStats = YearStatistics.empty
+    @State private var vacationCalculation = VacationCalc.empty
+    @State private var carryoverHistory: [CarryoverEntry] = []
+    @State private var hoursVerification = HoursCheck(fromWorkDays: 0, recalculated: 0)
+    @State private var duplicateEntries: [DuplicateGroup] = []
     
     let settings = UserSettings.shared
     
@@ -235,6 +243,12 @@ struct DiagnosticsView: View {
             }
             .navigationTitle("diagnostics.title".localized)
             .navigationBarTitleDisplayMode(.inline)
+            .task(id: RefreshKey(year: selectedYear, revision: dataRevision)) {
+                refreshResults()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
+                dataRevision += 1
+            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("action.close".localized) {
@@ -266,33 +280,68 @@ struct DiagnosticsView: View {
         }
     }
     
-    // MARK: - Computed Properties
+    // MARK: - Calculs
 
-    private var selectedYearWorkDays: [WorkDay] {
+    private struct RefreshKey: Hashable {
+        let year: Int
+        let revision: Int
+    }
+
+    /// Recalcule tous les résultats de l'écran : un tri par année, puis un
+    /// seul passage pour le report des congés (VacationLedger).
+    private func refreshResults() {
         let calendar = Calendar.current
-        return workDays.filter {
+        let selectedYearWorkDays = workDays.filter {
             calendar.component(.year, from: $0.date) == selectedYear
         }
+        let activeSelectedYearWorkDays = selectedYearWorkDays.filter { !$0.isDeleted }
+
+        yearStats = makeYearStats(all: selectedYearWorkDays, active: activeSelectedYearWorkDays)
+        hoursVerification = makeHoursVerification(active: activeSelectedYearWorkDays)
+        duplicateEntries = makeDuplicateEntries(active: activeSelectedYearWorkDays)
+
+        let ledger = VacationLedger(
+            workDays: workDays,
+            settings: .current(calendar: calendar),
+            calendar: calendar
+        )
+        let selected = ledger.stats(for: selectedYear)
+        vacationCalculation = VacationCalc(
+            isStartYear: selected.isStartYear,
+            carryIn: selected.carryIn,
+            annual: selected.entitlement,
+            used: selected.used,
+            remaining: selected.remaining
+        )
+
+        let startYear = ledger.settings.startYear
+        let currentYear = calendar.component(.year, from: Date())
+        carryoverHistory = startYear <= currentYear
+            ? ledger.years(startYear...currentYear).map {
+                CarryoverEntry(
+                    year: $0.year,
+                    isStartYear: $0.isStartYear,
+                    carryIn: $0.carryIn,
+                    entitlement: $0.entitlement,
+                    used: $0.used,
+                    remaining: $0.remaining
+                )
+            }
+            : []
     }
 
-    private var activeSelectedYearWorkDays: [WorkDay] {
-        selectedYearWorkDays.filter { !$0.isDeleted }
-    }
+    private func makeYearStats(all yearWorkDays: [WorkDay], active activeWorkDays: [WorkDay]) -> YearStatistics {
+        // Même règle que les autres écrans : le travail et les anciennes formations.
+        let workedDays = activeWorkDays.filter { $0.type.countsAsWorkedTime }
 
-    private var yearStats: YearStatistics {
-        let yearWorkDays = selectedYearWorkDays
-        let activeWorkDays = activeSelectedYearWorkDays
-        
         return YearStatistics(
             totalEntries: yearWorkDays.count,
             deletedEntries: yearWorkDays.count - activeWorkDays.count,
             activeEntries: activeWorkDays.count,
             workDays: Set(
-                activeWorkDays
-                    .filter { $0.type == .work }
-                    .map { Calendar.current.startOfDay(for: $0.date) }
+                workedDays.map { Calendar.current.startOfDay(for: $0.date) }
             ).count,
-            totalHours: activeWorkDays.filter { $0.type == .work }.reduce(0) { $0 + $1.totalHours },
+            totalHours: workedDays.reduce(0) { $0 + $1.totalHours },
             overtimeSeconds: activeWorkDays.reduce(0) { $0 + $1.overtimeSeconds },
             vacationDays: activeWorkDays.filter { $0.type == .vacation }.count,
             halfVacationDays: activeWorkDays.filter { $0.type == .halfDayVacation }.count,
@@ -309,62 +358,8 @@ struct DiagnosticsView: View {
         )
     }
     
-    private var vacationCalculation: VacationCalc {
-        let calendar = Calendar.current
-        let startYear = calendar.component(.year, from: settings.vacationStartDate)
-        let entitlement = Double(settings.annualVacationDays)
-        
-        let stats = VacationCalculations.remainingStats(
-            for: selectedYear,
-            workDays: workDays,
-            annualEntitlement: entitlement
-        )
-        
-        let isStartYear = selectedYear == startYear
-        let annual = isStartYear ? 0 : entitlement
-        
-        return VacationCalc(
-            isStartYear: isStartYear,
-            carryIn: stats.carryIn,
-            annual: annual,
-            used: stats.used,
-            remaining: stats.remaining
-        )
-    }
-    
-    private var carryoverHistory: [CarryoverEntry] {
-        let calendar = Calendar.current
-        let startYear = calendar.component(.year, from: settings.vacationStartDate)
-        let currentYear = calendar.component(.year, from: Date())
-        let entitlement = Double(settings.annualVacationDays)
-        
-        var entries: [CarryoverEntry] = []
-        
-        for year in startYear...currentYear {
-            let stats = VacationCalculations.remainingStats(
-                for: year,
-                workDays: workDays,
-                annualEntitlement: entitlement
-            )
-            
-            let isStart = year == startYear
-            let yearEntitlement = isStart ? 0 : entitlement
-            
-            entries.append(CarryoverEntry(
-                year: year,
-                isStartYear: isStart,
-                carryIn: stats.carryIn,
-                entitlement: yearEntitlement,
-                used: stats.used,
-                remaining: stats.remaining
-            ))
-        }
-        
-        return entries
-    }
-    
-    private var hoursVerification: HoursCheck {
-        let yearWorkDays = activeSelectedYearWorkDays.filter { $0.type == .work }
+    private func makeHoursVerification(active activeWorkDays: [WorkDay]) -> HoursCheck {
+        let yearWorkDays = activeWorkDays.filter { $0.type == .work }
 
         // Heures stockées dans les WorkDay
         let storedHours = yearWorkDays.reduce(0.0) { $0 + $1.totalHours }
@@ -382,9 +377,7 @@ struct DiagnosticsView: View {
     }
     
     /// Détecte les entrées en double pour la même date
-    private var duplicateEntries: [DuplicateGroup] {
-        let yearWorkDays = activeSelectedYearWorkDays
-        
+    private func makeDuplicateEntries(active yearWorkDays: [WorkDay]) -> [DuplicateGroup] {
         // Grouper par date et type (jour uniquement, sans l'heure)
         var grouped: [String: [WorkDay]] = [:]
         for workDay in yearWorkDays {
@@ -555,6 +548,12 @@ struct DiagnosticsView: View {
 // MARK: - Supporting Types
 
 private struct YearStatistics {
+    static let empty = YearStatistics(
+        totalEntries: 0, deletedEntries: 0, activeEntries: 0, workDays: 0, totalHours: 0,
+        overtimeSeconds: 0, vacationDays: 0, halfVacationDays: 0, totalVacationDays: 0,
+        sickDays: 0, holidays: 0, compensatoryDays: 0
+    )
+
     let totalEntries: Int
     let deletedEntries: Int
     let activeEntries: Int
@@ -570,6 +569,8 @@ private struct YearStatistics {
 }
 
 private struct VacationCalc {
+    static let empty = VacationCalc(isStartYear: false, carryIn: 0, annual: 0, used: 0, remaining: 0)
+
     let isStartYear: Bool
     let carryIn: Double
     let annual: Double

@@ -245,3 +245,48 @@ struct WatchCreateDayEdgeCaseTests {
         #expect(try context.fetch(FetchDescriptor<WorkDay>()).count == 1)
     }
 }
+
+@Suite("iPhone → montre — dernières heures saisies")
+@MainActor
+struct WatchLastTimesContextTests {
+    private let calendar = Calendar.current
+
+    private func at(_ hour: Int, _ minute: Int = 0, day: Int = 10) -> Date {
+        let base = calendar.date(from: DateComponents(year: 2026, month: 3, day: day))!
+        return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: base)!
+    }
+
+    @Test("Le contexte envoie début, fin (minutes depuis minuit) et pause, quelle que soit la date")
+    func lastTimesAreSentAsMinutes() {
+        let context = PhoneWatchConnectivity.lastTimesContext(
+            start: at(7, day: 2),
+            end: at(16, 12, day: 28),
+            breakDuration: 1800,
+            calendar: calendar
+        )
+        #expect(context[WatchKeys.lastStartMinutes] as? Int == 7 * 60)
+        #expect(context[WatchKeys.lastEndMinutes] as? Int == 16 * 60 + 12)
+        #expect(context[WatchKeys.lastBreakSeconds] as? Double == 1800)
+    }
+
+    @Test("Sans heures mémorisées, le contexte propose 8h-17h et 1 h de pause")
+    func defaultsWithoutSavedTimes() {
+        let context = PhoneWatchConnectivity.lastTimesContext(from: UserSettings(store: nil), calendar: calendar)
+        #expect(context[WatchKeys.lastStartMinutes] as? Int == 8 * 60)
+        #expect(context[WatchKeys.lastEndMinutes] as? Int == 17 * 60)
+        #expect(context[WatchKeys.lastBreakSeconds] as? Double == 3600)
+    }
+
+    @Test("Une session de nuit garde ses heures (fin avant le début)")
+    func overnightTimesAreKept() {
+        let context = PhoneWatchConnectivity.lastTimesContext(
+            start: at(22),
+            end: at(6, day: 11),
+            breakDuration: 0,
+            calendar: calendar
+        )
+        #expect(context[WatchKeys.lastStartMinutes] as? Int == 22 * 60)
+        #expect(context[WatchKeys.lastEndMinutes] as? Int == 6 * 60)
+        #expect(context[WatchKeys.lastBreakSeconds] as? Double == 0)
+    }
+}

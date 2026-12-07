@@ -63,8 +63,10 @@ struct SiriSummaryCacheService {
 
     func snapshot(using modelContext: ModelContext) throws -> SiriSummarySnapshot {
         let currentYear = calendar.component(.year, from: now)
-        let weekComponents = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)
-        let weekInterval = try dateInterval(for: weekComponents, adding: .day, value: 7)
+        // Semaine ISO du lundi (fuseau du calendrier fourni), comme l'app et le widget.
+        let weekCalendar = calendar.withWorkWeekRules()
+        let weekComponents = weekCalendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)
+        let weekInterval = try dateInterval(for: weekComponents, adding: .day, value: 7, calendar: weekCalendar)
         let workDays = try fetchWorkDays(from: weekInterval.start, to: weekInterval.end, using: modelContext)
 
         // Solde cumulé jusqu'à aujourd'hui inclus (entrées futures ignorées), comme
@@ -135,7 +137,8 @@ struct SiriSummaryCacheService {
     private func dateInterval(
         for components: DateComponents,
         adding component: Calendar.Component,
-        value: Int = 1
+        value: Int = 1,
+        calendar: Calendar
     ) throws -> (start: Date, end: Date) {
         guard let start = calendar.date(from: components),
               let end = calendar.date(byAdding: component, value: value, to: start) else {

@@ -103,7 +103,6 @@ struct HomeTabView: View {
         .navigationTitle("navigation.home".localized)
         .navigationBarTitleDisplayMode(.large)
         .onAppear {
-            Analytics.shared.logScreenView("home")
             updateCurrentPeriod()
             loadStats()
             animateCards = true
@@ -215,9 +214,11 @@ struct HomeTabView: View {
         let endOfYear = calendar.date(byAdding: DateComponents(year: 1), to: startOfYear)!
         let startOfMonth = calendar.date(from: DateComponents(year: selectedYear, month: selectedMonth))!
         let endOfMonth = calendar.date(byAdding: DateComponents(month: 1), to: startOfMonth)!
-        let weekComponents = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: selectedWeek)
-        let startOfWeek = calendar.date(from: weekComponents)!
-        let endOfWeek = calendar.date(byAdding: .day, value: 7, to: startOfWeek)!
+        // Semaine ISO du lundi, comme la liste, le calendrier, la feuille d'heures et le widget.
+        let weekInterval = Calendar.workWeek.dateInterval(of: .weekOfYear, for: selectedWeek)
+            ?? DateInterval(start: calendar.startOfDay(for: selectedWeek), duration: 7 * 86_400)
+        let startOfWeek = weekInterval.start
+        let endOfWeek = weekInterval.end
         let fetchStart = min(startOfYear, startOfMonth, startOfWeek)
         let fetchEnd = max(endOfYear, endOfMonth, endOfWeek)
         let days = fetchWorkDays(from: fetchStart, to: fetchEnd)
@@ -403,7 +404,7 @@ private struct VacationSection: View {
             SectionHeader(
                 title: "navigation.vacations".localized,
                 icon: "sun.max.fill",
-                color: .orange
+                color: DS.Colors.vacation
             )
 
             if isConfigured {
@@ -451,12 +452,12 @@ private struct VacationSection: View {
                 .font(.subheadline.weight(.semibold))
         }
         .buttonStyle(.bordered)
-        .tint(.orange)
+        .tint(DS.Colors.vacation)
         .accessibilityIdentifier("vacationSetUpButton")
 
         if stats.used > 0 {
             Divider()
-            statRow("vacation.used".localized, value: stats.used, color: .orange)
+            statRow("vacation.used".localized, value: stats.used, color: DS.Colors.vacation)
         }
     }
 
@@ -465,7 +466,7 @@ private struct VacationSection: View {
             // Barre de progression
             VStack(alignment: .leading, spacing: DS.Spacing.sm) {
                 ProgressView(value: usageProgress)
-                    .tint(.orange)
+                    .tint(DS.Colors.vacation)
                     .animation(DS.Animation.progress, value: usageProgress)
 
                 HStack {
@@ -499,7 +500,7 @@ private struct VacationSection: View {
                 statRow("vacation.annualEntitlement".localized, value: stats.annual, color: .blue)
                 statRow("vacation.carryIn".localized, value: stats.carryIn, color: .purple)
             }
-            statRow("vacation.used".localized, value: stats.used, color: .orange)
+            statRow("vacation.used".localized, value: stats.used, color: DS.Colors.vacation)
             statRow("vacation.remaining".localized,
                     value: stats.remaining,
                     color: DS.Colors.balance(stats.remaining),
@@ -525,22 +526,6 @@ private struct VacationSection: View {
     /// Convertit un nombre de jours en heures formatées (formateur partagé)
     private func formatDaysAsHours(_ days: Double) -> String {
         WorkTimeCalculations.formattedDaysAsHours(days)
-    }
-}
-
-// MARK: - CardView (content layer)
-
-struct CardView<Content: View>: View {
-    let content: Content
-
-    init(@ViewBuilder content: () -> Content) {
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .padding()
-            .dsContentSurface(cornerRadius: DS.Radius.card)
     }
 }
 

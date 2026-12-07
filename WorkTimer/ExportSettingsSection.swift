@@ -7,6 +7,8 @@ struct ExportSettingsSection: View {
     @Binding var exportFormat: ExportFormat
     @Binding var userCompany: String
     @State private var showPaywall = false
+    /// Fonction demandée, rappelée en tête du paywall.
+    @State private var paywallFeature: String?
     @State private var showTimesheet = false
 
     var body: some View {
@@ -28,7 +30,7 @@ struct ExportSettingsSection: View {
             .padding()
         }
         .sheet(isPresented: $showPaywall) {
-            PaywallView()
+            PaywallView(feature: paywallFeature)
         }
         .sheet(isPresented: $showTimesheet) {
             NavigationStack { TimesheetExportView(format: $exportFormat) }
@@ -53,13 +55,15 @@ struct ExportSettingsSection: View {
                 icon: "calendar.badge.clock",
                 title: "settings.export.monthly".localized,
                 subtitle: "settings.export.monthly.subtitle".localized,
-                action: { if store.isPro { exportType = .monthly } else { showPaywall = true } }
+                isPro: !store.isPro,
+                action: { if store.isPro { exportType = .monthly } else { presentPaywall(for: "paywall.feature.export.title") } }
             )
             ExportOptionButton(
                 icon: "doc.text.fill",
                 title: "settings.export.annual".localized,
                 subtitle: "settings.export.annual.subtitle".localized,
-                action: { if store.isPro { exportType = .annual } else { showPaywall = true } }
+                isPro: !store.isPro,
+                action: { if store.isPro { exportType = .annual } else { presentPaywall(for: "paywall.feature.export.title") } }
             )
         }
     }
@@ -71,8 +75,13 @@ struct ExportSettingsSection: View {
             icon: "signature", color: .green,
             isPro: !store.isPro
         ) {
-            if store.isPro { showTimesheet = true } else { showPaywall = true }
+            if store.isPro { showTimesheet = true } else { presentPaywall(for: "timesheet.title") }
         }
+    }
+
+    private func presentPaywall(for featureKey: String) {
+        paywallFeature = featureKey.localized
+        showPaywall = true
     }
 
     private var customizationRow: some View {
@@ -87,14 +96,17 @@ struct ExportSettingsSection: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding()
-        .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: DS.Radius.medium))
+        .dsNestedSurface()
     }
 }
 
 // MARK: - ExportOptionButton
 
 private struct ExportOptionButton: View {
-    let icon: String; let title: String; let subtitle: String; let action: () -> Void
+    let icon: String; let title: String; let subtitle: String
+    /// Badge « PRO », comme FeatureButton, tant que l'export est réservé.
+    var isPro: Bool = false
+    let action: () -> Void
 
     var body: some View {
         Button(action: action) {
@@ -112,7 +124,17 @@ private struct ExportOptionButton: View {
             }
             .padding()
             .frame(maxWidth: .infinity)
-            .background(Color(.systemGray6), in: RoundedRectangle(cornerRadius: DS.Radius.medium))
+            .dsNestedSurface()
+            .overlay(alignment: .topTrailing) {
+                if isPro {
+                    Text("PRO")
+                        .font(.caption2).fontWeight(.bold)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.orange, in: Capsule())
+                        .padding(DS.Spacing.sm)
+                }
+            }
         }
         .foregroundStyle(.primary)
     }

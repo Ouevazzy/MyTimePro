@@ -36,8 +36,7 @@ enum TimerIntentHandler {
                 timer.stopAndSave(in: container.mainContext, at: now)
             } else {
                 // Sans conteneur, l'app clôturera la session à son ouverture, comme avec Siri.
-                UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "siri_timer_stop_time")
-                UserDefaults.standard.set(true, forKey: "siri_should_stop_timer")
+                PendingSiriAction.stopTimer.record(now.timeIntervalSince1970)
             }
         }
         timer.publishSharedState()

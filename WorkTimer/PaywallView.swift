@@ -10,6 +10,13 @@ struct PaywallView: View {
     @State private var showSuccess = false
     @State private var errorMessage: String?
     @State private var pendingMessage: String?
+    /// Fonction que l'utilisateur voulait ouvrir (titre localisé), rappelée
+    /// sous le titre. Sans elle, le paywall reste générique.
+    private let feature: String?
+
+    init(feature: String? = nil) {
+        self.feature = feature
+    }
 
     var body: some View {
         NavigationStack {
@@ -87,7 +94,7 @@ struct PaywallView: View {
             Text("paywall.headline".localized)
                 .font(.title.bold())
 
-            Text("paywall.subtitle".localized)
+            Text(feature.map { "paywall.subtitle.feature".localized($0) } ?? "paywall.subtitle".localized)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

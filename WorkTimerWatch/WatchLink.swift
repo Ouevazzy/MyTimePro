@@ -34,6 +34,11 @@ enum WatchKeys {
     static let useDecimalHours = "useDecimalHours"
     static let currencyCode = "currencyCode"
     static let hourlyRate = "hourlyRate"
+    /// Dernières heures saisies sur l'iPhone, en minutes depuis minuit (sans date).
+    static let lastStartMinutes = "lastStartMinutes"
+    static let lastEndMinutes = "lastEndMinutes"
+    /// Dernière durée de pause, en secondes.
+    static let lastBreakSeconds = "lastBreakSeconds"
 }
 
 @Observable
@@ -47,6 +52,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
     var useDecimalHours: Bool = false
     var currencyCode: String = "EUR"
     var hourlyRate: Double = 0
+    /// Dernières heures saisies sur l'iPhone (valeurs proposées à l'ajout d'une journée).
+    /// `nil` tant que l'iPhone ne les a pas envoyées : la saisie garde 8h-17h et 1 h.
+    var lastStartMinutes: Int?
+    var lastEndMinutes: Int?
+    var lastBreakSeconds: TimeInterval?
 
     // État du chrono (miroir de l'iPhone, avec retour local immédiat)
     var timerActive: Bool = false
@@ -297,6 +307,9 @@ final class WatchLink: NSObject, WCSessionDelegate {
             if let v = context[WatchKeys.useDecimalHours] as? Bool { useDecimalHours = v }
             if let v = context[WatchKeys.currencyCode] as? String { currencyCode = v }
             if let v = context[WatchKeys.hourlyRate] as? Double { hourlyRate = v }
+            if let v = context[WatchKeys.lastStartMinutes] as? Int { lastStartMinutes = v }
+            if let v = context[WatchKeys.lastEndMinutes] as? Int { lastEndMinutes = v }
+            if let v = context[WatchKeys.lastBreakSeconds] as? Double { lastBreakSeconds = v }
 
             if let lastID = context["lastTimerCommandID"] as? String {
                 confirmTimerCommand(lastID)

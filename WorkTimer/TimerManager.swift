@@ -106,6 +106,94 @@ final class TimerManager {
         return total
     }
 
+    // MARK: - Objectif du jour
+
+    /// Position par rapport à l'horaire prévu du jour.
+    enum DailyGoal: Equatable {
+        /// Heure à laquelle l'objectif sera atteint si le chrono continue de tourner.
+        case reachedAt(Date)
+        /// Objectif déjà atteint ; secondes travaillées au-delà de l'horaire prévu.
+        case reached(overtimeSeconds: TimeInterval)
+    }
+
+    /// Cible du jour et heures déjà saisies, à partir des entrées enregistrées
+    /// ce jour-là (la session en cours n'en fait pas encore partie).
+    /// Mêmes règles que le solde du jour (`WorkTimeCalculations.dailyOvertimeSeconds`) :
+    /// travail et formation comptent comme heures faites, une demi-journée de
+    /// vacances divise la cible par deux, vacances ou férié l'annulent.
+    static func dailyGoalBase(
+        expectedHours: Double,
+        entries: [WorkDay]
+    ) -> (targetSeconds: TimeInterval, recordedSeconds: TimeInterval) {
+        let active = entries.filter { !$0.isDeleted }
+        let recorded = active
+            .filter { ($0.type == .work || $0.type == .training) && $0.totalHours > 0 }
+            .reduce(0.0) { $0 + $1.totalHours * 3600 }
+
+        if active.contains(where: { $0.type == .vacation || $0.type == .holiday }) {
+            return (0, recorded)
+        }
+        let halfDays = min(2, active.filter { $0.type == .halfDayVacation }.count)
+        let target = max(0, expectedHours) * 3600 * (1 - Double(halfDays) / 2)
+        return (target, recorded)
+    }
+
+    /// Heure d'atteinte de l'objectif du jour, ou dépassement s'il est déjà atteint.
+    /// - Renvoie `nil` pour un jour non travaillé (cible nulle) et pendant une pause
+    ///   tant que l'objectif n'est pas atteint : l'heure dépend alors de la reprise.
+    static func dailyGoal(
+        targetSeconds: TimeInterval,
+        recordedSeconds: TimeInterval,
+        sessionWorkedSeconds: TimeInterval,
+        isPaused: Bool,
+        now: Date
+    ) -> DailyGoal? {
+        guard targetSeconds > 0 else { return nil }
+        let remaining = targetSeconds - max(0, recordedSeconds) - max(0, sessionWorkedSeconds)
+        if remaining <= 0 {
+            return .reached(overtimeSeconds: -remaining)
+        }
+        guard !isPaused else { return nil }
+        return .reachedAt(now.addingTimeInterval(remaining))
+    }
+
+    // MARK: - Correction de l'heure d'arrivée
+
+    /// Plage autorisée pour corriger l'heure d'arrivée d'une session en cours :
+    /// - pas avant minuit de la veille, ni plus de 24 h en arrière (la session
+    ///   deviendrait aussitôt impossible à enregistrer) ;
+    /// - pas dans le futur, ni après le début de la pause en cours ;
+    /// - assez tôt pour contenir les pauses déjà prises (leurs horaires ne sont
+    ///   pas conservés, seulement leur durée), sinon le temps travaillé serait négatif.
+    /// Renvoie `nil` si aucune heure ne respecte toutes ces bornes.
+    static func startAdjustmentRange(
+        now: Date,
+        pauseStartedAt: Date?,
+        pausedAccumulated: TimeInterval,
+        calendar: Calendar = .current
+    ) -> ClosedRange<Date>? {
+        let today = calendar.startOfDay(for: now)
+        let previousMidnight = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let lower = max(previousMidnight, now.addingTimeInterval(-maximumSessionSeconds))
+
+        let latest = pauseStartedAt.map { min($0, now) } ?? now
+        let upper = latest.addingTimeInterval(-max(0, pausedAccumulated))
+
+        guard lower <= upper else { return nil }
+        return lower...upper
+    }
+
+    /// Plage de correction de l'heure d'arrivée pour la session en cours, `nil` sans session.
+    func startAdjustmentRange(now: Date = Date(), calendar: Calendar = .current) -> ClosedRange<Date>? {
+        guard startDate != nil else { return nil }
+        return Self.startAdjustmentRange(
+            now: now,
+            pauseStartedAt: pauseStartedAt,
+            pausedAccumulated: pausedAccumulated,
+            calendar: calendar
+        )
+    }
+
     // MARK: - Commands
     func start(at date: Date = Date()) {
         guard startDate == nil else { return }
@@ -126,6 +214,20 @@ final class TimerManager {
         pausedAccumulated += max(0, date.timeIntervalSince(pauseStart))
         pauseStartedAt = nil
         persist()
+    }
+
+    /// Corrige l'heure d'arrivée de la session en cours (chrono lancé en retard).
+    /// La date est ramenée dans `startAdjustmentRange` ; les pauses sont conservées.
+    /// L'état est enregistré et publié au widget et à la montre comme les autres commandes.
+    /// Renvoie `false` sans session en cours ou si aucune heure n'est possible.
+    @discardableResult
+    func adjustStart(to date: Date, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let range = startAdjustmentRange(now: now, calendar: calendar) else { return false }
+        let clamped = min(max(date, range.lowerBound), range.upperBound)
+        guard clamped != startDate else { return true }
+        startDate = clamped
+        persist()
+        return true
     }
 
     func reset() {

@@ -3,8 +3,7 @@ import SwiftUI
 
 // MARK: - Données partagées
 
-/// Doit correspondre à WidgetSnapshotService.appGroupID côté app.
-private let appGroupID = "group.jordan-payez.MyTimePro"
+// App Group et clés de l'instantané : SharedKeys.swift, partagé avec l'app.
 
 struct WorkTimerEntry: TimelineEntry {
     let date: Date
@@ -25,18 +24,20 @@ struct WorkTimerEntry: TimelineEntry {
     )
 
     static func fromSharedDefaults() -> WorkTimerEntry {
-        guard let defaults = UserDefaults(suiteName: appGroupID),
-              let updatedAt = defaults.object(forKey: "widget.updatedAt") as? Double,
-              Calendar.current.isDate(Date(timeIntervalSince1970: updatedAt), equalTo: .now, toGranularity: .weekOfYear),
-              Calendar.current.isDate(Date(timeIntervalSince1970: updatedAt), equalTo: .now, toGranularity: .year) else {
+        guard let defaults = UserDefaults(suiteName: SharedKeys.appGroupID),
+              let updatedAt = defaults.object(forKey: SharedKeys.Snapshot.updatedAt) as? Double,
+              // Semaine ISO du lundi, comme l'app qui calcule « cette semaine » (WorkWeek.swift).
+              Calendar.workWeek.isDate(Date(timeIntervalSince1970: updatedAt), inSameWorkWeekAs: .now),
+              // Le solde de congés est annuel : au 1er janvier, il faut un nouvel instantané.
+              Calendar.workWeek.isDate(Date(timeIntervalSince1970: updatedAt), equalTo: .now, toGranularity: .year) else {
             return WorkTimerEntry(date: .now, weeklyHours: 0, overtimeSeconds: 0, vacationBalance: 0, needsRefresh: true, isPlaceholder: false)
         }
         return WorkTimerEntry(
             date: .now,
-            weeklyHours: defaults.double(forKey: "widget.weeklyHours"),
-            overtimeSeconds: defaults.integer(forKey: "widget.overtimeSeconds"),
-            vacationBalance: defaults.double(forKey: "widget.vacationBalance"),
-            useDecimalHours: defaults.bool(forKey: "widget.useDecimalHours"),
+            weeklyHours: defaults.double(forKey: SharedKeys.Snapshot.weeklyHours),
+            overtimeSeconds: defaults.integer(forKey: SharedKeys.Snapshot.overtimeSeconds),
+            vacationBalance: defaults.double(forKey: SharedKeys.Snapshot.vacationBalance),
+            useDecimalHours: defaults.bool(forKey: SharedKeys.Snapshot.useDecimalHours),
             isPlaceholder: false
         )
     }
@@ -81,11 +82,29 @@ struct WorkTimerWidgetEntryView: View {
 
     var body: some View {
         if entry.needsRefresh {
+            openAppView
+        } else {
+            familyView
+        }
+    }
+
+    /// Aucun instantané récent : invite à ouvrir l'app. Dans le cercle de l'écran
+    /// verrouillé, trop petit pour un texte, l'icône seule (libellé pour VoiceOver).
+    @ViewBuilder private var openAppView: some View {
+        if family == .accessoryCircular {
+            ZStack {
+                AccessoryWidgetBackground()
+                Image(systemName: "clock")
+                    .font(.title2)
+                    .widgetAccentable()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("widget.openApp"))
+            .containerBackground(.clear, for: .widget)
+        } else {
             Label("widget.openApp", systemImage: "clock")
                 .font(.caption)
                 .containerBackground(.fill.tertiary, for: .widget)
-        } else {
-            familyView
         }
     }
 
@@ -102,31 +121,41 @@ struct WorkTimerWidgetEntryView: View {
         }
     }
 
-    // Écran verrouillé — cercle : heures de la semaine
+    // Écran verrouillé — cercle : heures de la semaine, sur le fond standard du système
     private var circularView: some View {
-        VStack(spacing: 0) {
-            Image(systemName: "briefcase.fill")
-                .font(.caption2)
-            Text(entry.formattedWeeklyHours)
-                .font(.headline)
-                .minimumScaleFactor(0.6)
+        ZStack {
+            AccessoryWidgetBackground()
+            VStack(spacing: 0) {
+                Image(systemName: "briefcase.fill")
+                    .font(.caption2)
+                Text(entry.formattedWeeklyHours)
+                    .font(.headline)
+                    .minimumScaleFactor(0.6)
+                    .widgetAccentable()
+            }
+            .padding(2)
         }
         .containerBackground(.clear, for: .widget)
     }
 
-    // Écran verrouillé — rectangle : semaine + heures supp
+    // Écran verrouillé — rectangle : semaine + solde
     private var rectangularView: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Image(systemName: "briefcase.fill")
                 Text(entry.formattedWeeklyHours)
                     .fontWeight(.semibold)
+                    .widgetAccentable()
             }
             .font(.headline)
 
-            Text(entry.formattedOvertime)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            // Solde cumulé avec son libellé, pour ne pas le lire comme les heures de la semaine.
+            HStack(spacing: 4) {
+                Text("widget.balance")
+                Text(entry.formattedOvertime)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .containerBackground(.clear, for: .widget)
     }
@@ -137,6 +166,7 @@ struct WorkTimerWidgetEntryView: View {
             HStack {
                 Image(systemName: "briefcase.fill")
                     .foregroundStyle(.blue)
+                    .widgetAccentable()
                 Spacer()
                 Image(systemName: "clock")
                     .font(.caption)
@@ -148,6 +178,7 @@ struct WorkTimerWidgetEntryView: View {
             Text(entry.formattedWeeklyHours)
                 .font(.system(size: 34, weight: .bold, design: .rounded))
                 .minimumScaleFactor(0.6)
+                .widgetAccentable()
 
             Text("widget.thisWeek")
                 .font(.caption)
@@ -198,10 +229,12 @@ struct WorkTimerWidgetEntryView: View {
             Image(systemName: icon)
                 .font(.title3)
                 .foregroundStyle(color)
+                .widgetAccentable()
             Text(value)
                 .font(.system(.title3, design: .rounded))
                 .fontWeight(.bold)
                 .minimumScaleFactor(0.6)
+                .widgetAccentable()
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)

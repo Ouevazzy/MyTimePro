@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Aperçu passif : toucher une date conserve la grille et actualise ce contenu.
-struct CalendarSelectionPreview: View {
+/// Résumé du jour sélectionné (vue de production) : toucher une date conserve la grille et actualise ce contenu.
+struct CalendarDaySummary: View {
     let date: Date
     let entries: [WorkDay]
     var holiday: SwissHolidayDay? = nil

@@ -31,10 +31,12 @@ struct WorkTimeSettingsSection: View {
 
     private let weekDays = ["day.monday".localized, "day.tuesday".localized, "day.wednesday".localized, "day.thursday".localized, "day.friday".localized, "day.saturday".localized, "day.sunday".localized]
 
+    /// Horaire quotidien affiché. Valeur exacte : l'arrondi se fait à l'affichage,
+    /// jamais dans le réglage enregistré (40 h sur 6 jours = 6,666… h, pas 6,67 h).
     private var calculatedDailyHours: Double {
         let count = settings.workingDays.filter { $0 }.count
         guard count > 0 else { return 0 }
-        return (settings.weeklyHours / Double(count)).rounded(to: 2)
+        return settings.weeklyHours / Double(count)
     }
 
     private var yearlyVacationStats: (used: Double, remaining: Double, carryIn: Double, annual: Double) {
@@ -77,9 +79,9 @@ struct WorkTimeSettingsSection: View {
                 ImprovedWeeklyHoursPickerView(
                     hours: $weeklyHours, isPresented: $showingHoursPicker,
                     onSave: { newValue in
+                        // Le didSet de weeklyHours recalcule standardDailyHours à la valeur exacte.
                         settings.editContract(effective: effectiveDate) {
                             settings.weeklyHours = newValue
-                            settings.standardDailyHours = calculatedDailyHours
                         }
                     }
                 )
@@ -147,9 +149,9 @@ struct WorkTimeSettingsSection: View {
                         Text(weekDays[index])
                         Spacer()
                         Toggle(weekDays[index], isOn: Binding(get: { settings.workingDays[index] }, set: { on in
+                            // Le didSet de workingDays recalcule standardDailyHours à la valeur exacte.
                             settings.editContract(effective: effectiveDate) {
                                 settings.workingDays[index] = on
-                                settings.standardDailyHours = calculatedDailyHours
                             }
                         }))
                             .labelsHidden()
@@ -157,10 +159,10 @@ struct WorkTimeSettingsSection: View {
                             .accessibilityLabel("settings.workTime.accessibility.workOn".localized(weekDays[index]))
                     }
                     .padding(.vertical, 6).padding(.horizontal, 10)
-                    .background(RoundedRectangle(cornerRadius: 10)
+                    .background(RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous)
                         .fill(settings.workingDays[index]
                               ? (index < 5 ? Color.blue.opacity(0.1) : Color.orange.opacity(0.1))
-                              : Color(.systemGray6)))
+                              : DS.Surface.nested))
                 }
             }
         }
@@ -175,7 +177,7 @@ struct WorkTimeSettingsSection: View {
                 Text("settings.calculated".localized).font(.caption).foregroundStyle(.secondary)
             }
             .padding().frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+            .dsNestedSurface()
         }
     }
 
@@ -245,10 +247,10 @@ struct WorkTimeSettingsSection: View {
                         .accessibilityLabel("settings.workTime.accessibility.workOn".localized(weekDays[index]))
                     }
                     .padding(.vertical, 6).padding(.horizontal, 10)
-                    .background(RoundedRectangle(cornerRadius: 10)
+                    .background(RoundedRectangle(cornerRadius: DS.Radius.medium, style: .continuous)
                         .fill(isWorking
                               ? (index < 5 ? Color.blue.opacity(0.1) : Color.orange.opacity(0.1))
-                              : Color(.systemGray6)))
+                              : DS.Surface.nested))
                 }
             }
 
@@ -260,7 +262,7 @@ struct WorkTimeSettingsSection: View {
                     .font(.headline).fontWeight(.semibold).monospacedDigit()
             }
             .padding()
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+            .dsNestedSurface()
         }
         .sheet(item: $editingDay) { selection in
             NavigationStack {
@@ -288,7 +290,10 @@ struct WorkTimeSettingsSection: View {
         var week = settings.dailyHoursByWeekday
         while week.count < 7 { week.append(0) }
         guard index >= 0 && index < 7 else { return }
-        week[index] = max(0, min(24, hours))
+        let newValue = max(0, min(24, hours))
+        // Valeur inchangée : aucune écriture, donc aucun historique de contrat créé.
+        guard week[index] != newValue else { return }
+        week[index] = newValue
         settings.editContract(effective: effectiveDate) { settings.dailyHoursByWeekday = week }
     }
 
@@ -328,7 +333,7 @@ struct WorkTimeSettingsSection: View {
                 }
                 .contentShape(Rectangle())
                 .padding(.vertical, 10).padding(.horizontal, 12)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+                .dsNestedSurface()
             }
             .buttonStyle(.plain)
             .disabled(isRecalculating)
@@ -348,7 +353,8 @@ struct WorkTimeSettingsSection: View {
         )) {
             Button("action.done".localized, role: .cancel) { recalcUpdatedCount = nil }
         } message: {
-            Text("settings.workTime.recalculate.done".localized(recalcUpdatedCount ?? 0))
+            let count = recalcUpdatedCount ?? 0
+            Text(SettingsPlural.key("settings.workTime.recalculate.done", count: Double(count), showsDecimals: false).localized(count))
         }
     }
 
@@ -381,7 +387,7 @@ struct WorkTimeSettingsSection: View {
             )
             .keyboardType(.decimalPad)
             .padding()
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+            .dsNestedSurface()
             Text("settings.workTime.hourlyRate.help".localized)
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -417,15 +423,19 @@ struct WorkTimeSettingsSection: View {
             .padding().background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.1)))
 
             VStack(alignment: .leading, spacing: 8) {
+                // Phrases complètes traduites : ponctuation et ordre propres à chaque langue.
                 HStack {
-                    Text("\("vacation.annualEntitlement".localized): \((yearlyVacationStats.annual).decimalText(1))  •  \("vacation.carryIn".localized): \((yearlyVacationStats.carryIn).decimalText(1))")
+                    Text("settings.vacation.entitlementAndCarryIn".localized(
+                        (yearlyVacationStats.annual).decimalText(1),
+                        (yearlyVacationStats.carryIn).decimalText(1)
+                    ))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Text("\("vacation.used".localized): ").foregroundStyle(.secondary)
-                    Text((yearlyVacationStats.used).decimalText(1)).fontWeight(.medium)
+                    Text("settings.vacation.usedValue".localized((yearlyVacationStats.used).decimalText(1)))
+                        .foregroundStyle(.secondary)
                     Spacer()
-                    Text("\("vacation.remaining".localized): \((yearlyVacationStats.remaining).decimalText(1))")
+                    Text("settings.vacation.remainingValue".localized((yearlyVacationStats.remaining).decimalText(1)))
                         .foregroundStyle(.orange).fontWeight(.medium)
                 }.font(.subheadline)
                 ProgressView(value: yearlyVacationStats.used,
@@ -449,7 +459,7 @@ struct WorkTimeSettingsSection: View {
                     DatePicker("settings.vacation.hireDate".localized, selection: $settings.vacationStartDate,
                                displayedComponents: [.date])
                         .datePickerStyle(.compact).padding()
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+                        .dsNestedSurface()
                     Text("settings.vacation.hireDateHelp".localized)
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -495,12 +505,14 @@ struct WorkTimeSettingsSection: View {
                                 .labelsHidden()
                         }
                     }
-                    .padding().background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+                    .padding().dsNestedSurface()
 
-                    // Équivalence dans l'autre unité
+                    // Équivalence dans l'autre unité (singulier pour exactement 1)
                     Text(initialBalanceUnit == .days
-                         ? "settings.vacation.equivalentHours".localized(settings.initialVacationDays * settings.standardDailyHours)
-                         : "settings.vacation.equivalentDays".localized(settings.initialVacationDays))
+                         ? equivalentText("settings.vacation.equivalentHoursCount",
+                                          value: settings.initialVacationDays * settings.standardDailyHours)
+                         : equivalentText("settings.vacation.equivalentDaysCount",
+                                          value: settings.initialVacationDays))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -509,21 +521,20 @@ struct WorkTimeSettingsSection: View {
             let startYear = calendar.component(.year, from: settings.vacationStartDate)
             let currentYear = calendar.component(.year, from: Date())
             VStack(alignment: .leading, spacing: 4) {
-                Text("settings.vacation.summary.initial".localized(
-                    startYear,
-                    settings.initialVacationDays,
-                    "settings.vacation.unitDays".localized,
-                    settings.initialVacationDays * settings.standardDailyHours,
-                    "time.hours.short".localized,
-                    "vacation.initialBalance".localized
-                ))
-                if currentYear > startYear {
-                    Text("settings.vacation.summary.following".localized(
-                        startYear + 1,
-                        settings.annualVacationDays,
-                        "settings.vacation.unitDays".localized,
-                        "vacation.carryIn".localized.lowercased()
+                // Phrases complètes par forme de pluriel : ni unité collée, ni mot passé
+                // en minuscules (« Übertrag » garde sa majuscule en allemand).
+                Text(SettingsPlural.key("settings.vacation.summary.initialBalance",
+                                        count: settings.initialVacationDays, showsDecimals: true)
+                    .localized(
+                        startYear,
+                        settings.initialVacationDays.decimalText(1),
+                        HoursFormatter.decimalText(hours: settings.initialVacationDays * settings.standardDailyHours,
+                                                   fractionDigits: 1)
                     ))
+                if currentYear > startYear {
+                    Text(SettingsPlural.key("settings.vacation.summary.followingYears",
+                                            count: Double(settings.annualVacationDays), showsDecimals: false)
+                        .localized(startYear + 1, settings.annualVacationDays))
                 }
                 Text("settings.vacation.summary.carryover".localized).foregroundStyle(.secondary)
             }
@@ -562,7 +573,7 @@ extension WorkTimeSettingsSection {
                         value: $settings.initialOvertimeHours, in: -2000...2000, step: 0.5)
                     .labelsHidden()
             }
-            .padding().background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+            .padding().dsNestedSurface()
 
             // Valeur affichée comme ailleurs dans l'app (« +12h30 » ou « +12.50 h »).
             Text(WorkTimeCalculations.formattedSignedSecondsRounded(settings.initialOvertimeSeconds))
@@ -625,42 +636,95 @@ extension WorkTimeSettingsSection {
             SiriSummaryCacheService().refresh(using: modelContext)
         }
     }
+
+    /// « ≈ 8,2 heures » / « ≈ 1,0 jour » : forme du pluriel choisie selon la valeur affichée.
+    func equivalentText(_ baseKey: String, value: Double) -> String {
+        SettingsPlural.key(baseKey, count: value, showsDecimals: true).localized(value.decimalText(1))
+    }
+}
+
+// MARK: - Pluriels des réglages
+
+/// Choix de la forme de pluriel des clés déclinées en « .one » / « .other ».
+/// Même règle que le PDF (`PDFService.usesSingular`), selon la langue de l'app :
+/// français, singulier sous 2 (« 0 journée », « 1,5 jour ») ; anglais et allemand,
+/// singulier seulement pour 1 écrit sans décimale (« 1 day » mais « 1.0 days »).
+enum SettingsPlural {
+    /// Langue de l'app (et non du téléphone) : la forme suit la traduction affichée.
+    static var appLanguage: Locale {
+        Locale(identifier: Bundle.main.preferredLocalizations.first ?? "fr")
+    }
+
+    /// - Parameter showsDecimals: vrai si la valeur est affichée avec une décimale.
+    static func key(
+        _ baseKey: String,
+        count: Double,
+        showsDecimals: Bool,
+        locale: Locale = SettingsPlural.appLanguage
+    ) -> String {
+        // Valeur telle qu'affichée : 1,96 s'écrit « 2,0 » et prend le pluriel.
+        let displayed = showsDecimals ? (count * 10).rounded() / 10 : count.rounded()
+        let singular = PDFService.usesSingular(displayed, showsDecimals: showsDecimals, locale: locale)
+        return baseKey + (singular ? ".one" : ".other")
+    }
+}
+
+// MARK: - Valeur du sélecteur par jour
+
+/// Conversion entre les heures décimales enregistrées et les roues heures/minutes
+/// du sélecteur par jour (minutes de 1 en 1 : 8h12 reste 8h12).
+enum DailyHoursPickerValue {
+    /// Heures et minutes montrées par les roues, arrondies à la minute (0 à 24 h).
+    static func components(hours: Double) -> (hours: Int, minutes: Int) {
+        let clamped = hours.isFinite ? max(0, min(24, hours)) : 0
+        let totalMinutes = Int((clamped * 60).rounded())
+        return (totalMinutes / 60, totalMinutes % 60)
+    }
+
+    /// Valeur à enregistrer, ou nil si les roues montrent encore la valeur d'origine :
+    /// celle-ci est alors gardée telle quelle (pas d'arrondi, pas d'historique de contrat).
+    static func valueToSave(original: Double, hours: Int, minutes: Int) -> Double? {
+        let initial = components(hours: original)
+        guard hours != initial.hours || minutes != initial.minutes else { return nil }
+        return min(24, Double(max(0, hours)) + Double(max(0, minutes)) / 60.0)
+    }
 }
 
 private struct DayHourSelection: Identifiable {
     let id: Int
 }
 
-/// Sélecteur d'heures cibles pour un jour donné (0–24 h, pas de 15 minutes).
+/// Sélecteur d'heures cibles pour un jour donné (0–24 h, minutes de 1 en 1).
 private struct DailyHoursPickerView: View {
     let dayName: String
+    let originalHours: Double
     let onSave: (Double) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @ScaledMetric(relativeTo: .largeTitle) private var valueFontSize: CGFloat = 52
     @State private var hourSelection: Int
     @State private var minuteSelection: Int
 
-    private let minuteSteps = [0, 15, 30, 45]
+    private let minuteSteps = Array(0...59)
 
     init(dayName: String, hours: Double, onSave: @escaping (Double) -> Void) {
         self.dayName = dayName
+        self.originalHours = hours
         self.onSave = onSave
-        let clamped = max(0, min(24, hours))
-        let h = Int(clamped)
-        let rawMinutes = Int(((clamped - Double(h)) * 60.0).rounded())
-        let nearest = [0, 15, 30, 45].min(by: { abs($0 - rawMinutes) < abs($1 - rawMinutes) }) ?? 0
-        _hourSelection = State(initialValue: min(h, 24))
-        _minuteSelection = State(initialValue: nearest >= 60 ? 45 : nearest)
+        let initial = DailyHoursPickerValue.components(hours: hours)
+        _hourSelection = State(initialValue: initial.hours)
+        _minuteSelection = State(initialValue: initial.minutes)
     }
 
     private var selectedHours: Double {
-        min(24, Double(hourSelection) + Double(minuteSelection) / 60.0)
+        DailyHoursPickerValue.valueToSave(original: originalHours, hours: hourSelection, minutes: minuteSelection)
+            ?? originalHours
     }
 
     var body: some View {
         VStack(spacing: 20) {
             Text(formattedValue)
-                .font(.system(size: 52, weight: .bold, design: .rounded))
+                .font(.system(size: valueFontSize, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -686,7 +750,11 @@ private struct DailyHoursPickerView: View {
             .frame(height: 170)
 
             Button {
-                onSave(selectedHours)
+                // Rien n'est enregistré si les roues n'ont pas changé de valeur.
+                if let newValue = DailyHoursPickerValue.valueToSave(
+                    original: originalHours, hours: hourSelection, minutes: minuteSelection) {
+                    onSave(newValue)
+                }
                 dismiss()
             } label: {
                 Text("action.save".localized)

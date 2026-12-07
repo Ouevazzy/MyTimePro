@@ -85,13 +85,6 @@ final class ErrorManager {
 
     var currentError: AppError?
     var showError = false
-    var errorHistory: [ErrorEntry] = []
-    
-    struct ErrorEntry: Identifiable {
-        let id = UUID()
-        let error: AppError
-        let timestamp: Date
-    }
     
     private init() {}
     
@@ -104,22 +97,8 @@ final class ErrorManager {
             appError = .unknown(error)
         }
         
-        // Log l'erreur
-        AppLogger.error("[\(context)] \(appError.errorDescription ?? "Unknown error")", category: AppLogger.general)
-        
-        // Crash Reporting
-        CrashReporting.shared.recordError(error, userInfo: ["context": context])
-        
-        // Analytics
-        Analytics.shared.logError(context.isEmpty ? "unknown" : context, error: error)
-        
-        // Stocker dans l'historique
-        errorHistory.append(ErrorEntry(error: appError, timestamp: Date()))
-        
-        // Limiter l'historique à 50 entrées
-        while errorHistory.count > 50 {
-            errorHistory.removeFirst()
-        }
+        // Log l'erreur (une seule fois, dans le journal local de l'appareil)
+        AppLogger.error("[\(context)] \(appError.errorDescription ?? "Unknown error")", category: AppLogger.general, error: error)
         
         // Afficher l'erreur
         currentError = appError
@@ -129,16 +108,8 @@ final class ErrorManager {
         Haptic.notification(.error)
     }
     
-    func handleNetworkError(_ message: String) {
-        handle(AppError.networkError(message), context: "Network")
-    }
-    
     func handleDataError(_ message: String) {
         handle(AppError.dataError(message), context: "Data")
-    }
-    
-    func handleCloudKitError(_ message: String) {
-        handle(AppError.cloudKitError(message), context: "CloudKit")
     }
     
     func handleValidationError(_ message: String) {
@@ -153,10 +124,7 @@ final class ErrorManager {
         showError = false
         currentError = nil
     }
-    
-    func clearHistory() {
-        errorHistory.removeAll()
-    }
+
 }
 
 // MARK: - Error Alert View Modifier

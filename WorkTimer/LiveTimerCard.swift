@@ -12,12 +12,21 @@ struct LiveTimerCard: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Le compteur suit la taille de texte choisie, comme le solde affiché juste en dessous.
+    @ScaledMetric(relativeTo: .largeTitle) private var timerFontSize: CGFloat = DS.Font.statDisplay
+
     private let timer = TimerManager.shared
 
     // Édition de l'entrée générée au départ.
     @State private var editingWorkDay: WorkDay?
     @State private var showLongSessionSheet = false
+    @State private var showAdjustStartSheet = false
     @State private var bounce = 0
+
+    /// Cible du jour de la session et heures déjà saisies ce jour-là, relues
+    /// hors du compteur (pas de requête à chaque seconde).
+    @State private var goalTargetSeconds: TimeInterval = 0
+    @State private var goalRecordedSeconds: TimeInterval = 0
 
     /// Une session en cours reste visible même si la carte est masquée :
     /// elle peut avoir été lancée par Siri ou depuis la montre.
@@ -64,33 +73,74 @@ struct LiveTimerCard: View {
                 .presentationDragIndicator(.visible)
             }
         }
+        .sheet(isPresented: $showAdjustStartSheet) {
+            if let start = timer.startDate {
+                NavigationStack {
+                    AdjustStartSheet(start: start) { newStart in
+                        if timer.adjustStart(to: newStart) {
+                            Haptic.notification(.success)
+                        } else {
+                            Haptic.notification(.warning)
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+            }
+        }
+        // Le jour de la session change avec l'arrivée ou sa correction.
+        .task(id: timer.startDate) {
+            loadGoalBase()
+        }
+        // Saisie, suppression ou import iCloud d'une entrée du jour.
+        .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
+            loadGoalBase()
+        }
     }
 
     // MARK: - Header
 
     private var header: some View {
         HStack(spacing: DS.Spacing.sm) {
-            Image(systemName: "timer")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(accentColor)
-                .frame(width: DS.Spacing.xl)
-                .accessibilityHidden(true)
+            HStack(spacing: DS.Spacing.sm) {
+                Image(systemName: "timer")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(accentColor)
+                    .frame(width: DS.Spacing.xl)
+                    .accessibilityHidden(true)
 
-            Text(statusTitle)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundStyle(.primary)
+                Text(statusTitle)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.primary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
 
             Spacer()
 
+            // Heure d'arrivée touchable : corrige un chrono lancé en retard.
             if timer.isActive, let start = timer.startDate {
-                Text("timer.startedAt".localized(start.formatted(.dateTime.hour().minute())))
+                Button {
+                    Haptic.impact(.light)
+                    showAdjustStartSheet = true
+                } label: {
+                    HStack(spacing: DS.Spacing.xs) {
+                        Text("timer.startedAt".localized(start.formatted(.dateTime.hour().minute())))
+                        Image(systemName: "pencil")
+                            .accessibilityHidden(true)
+                    }
                     .font(.caption)
                     .foregroundStyle(DS.Colors.secondaryText)
+                    // Zone de toucher de 44 pt sans changer l'aspect de la légende.
+                    .frame(minHeight: DS.Touch.minSize)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("timer.adjustStart.hint".localized)
+                .accessibilityIdentifier("timer.adjustStart")
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 
     // MARK: - Idle
@@ -130,17 +180,31 @@ struct LiveTimerCard: View {
             // Compteur qui tourne — mis à jour chaque seconde.
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let now = context.date
+                let workedSeconds = timer.workedSeconds(at: now)
+                let breakSeconds = timer.breakSeconds(at: now)
+                let showsBreak = breakSeconds >= 60 || timer.state == .paused
+                let exceedsMaximum = timer.exceedsMaximumDuration(at: now)
+                let goal = TimerManager.dailyGoal(
+                    targetSeconds: goalTargetSeconds,
+                    recordedSeconds: goalRecordedSeconds,
+                    sessionWorkedSeconds: workedSeconds,
+                    isPaused: timer.state == .paused,
+                    now: now
+                )
                 VStack(spacing: DS.Spacing.xs) {
-                    Text(Self.formatElapsed(timer.workedSeconds(at: now)))
-                        .font(.system(size: DS.Font.statDisplay, weight: .bold, design: .rounded))
+                    Text(Self.formatElapsed(workedSeconds))
+                        .font(.system(size: timerFontSize, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(accentColor)
                         .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
 
-                    let breakSeconds = timer.breakSeconds(at: now)
-                    if breakSeconds >= 60 || timer.state == .paused {
+                    if let goal {
+                        goalLabel(goal)
+                    }
+
+                    if showsBreak {
                         Label(
                             "timer.breakLabel".localized(Self.formatElapsed(breakSeconds)),
                             systemImage: "pause.circle"
@@ -150,7 +214,7 @@ struct LiveTimerCard: View {
                         .contentTransition(.numericText())
                     }
 
-                    if timer.exceedsMaximumDuration(at: now) {
+                    if exceedsMaximum {
                         Label("timer.longSession.warning".localized, systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
                             .foregroundStyle(.orange)
@@ -160,7 +224,14 @@ struct LiveTimerCard: View {
                 .accessibilityElement(children: .combine)
                 // VoiceOver : durée longue (« 1 heure, 5 minutes et 30 secondes »), pas une heure du jour.
                 .accessibilityLabel(Text("timer.accessibility.elapsed".localized(
-                    HoursFormatter.spokenText(seconds: max(0, timer.workedSeconds(at: now)), includeSeconds: true))))
+                    HoursFormatter.spokenText(seconds: max(0, workedSeconds), includeSeconds: true))))
+                // Le libellé remplace le contenu regroupé : objectif, pause et alerte
+                // sont lus ici, sinon VoiceOver ne les annonce jamais.
+                .accessibilityValue(Text(spokenDetails(
+                    goal: goal,
+                    breakSeconds: showsBreak ? breakSeconds : nil,
+                    exceedsMaximum: exceedsMaximum
+                )))
             }
 
             HStack(spacing: DS.Spacing.sm) {
@@ -210,6 +281,82 @@ struct LiveTimerCard: View {
         case .notRunning, .failed:
             Haptic.notification(.error)
         }
+    }
+
+    /// Relit la cible du jour de la session et les heures déjà saisies ce jour-là.
+    private func loadGoalBase(calendar: Calendar = .current) {
+        guard let start = timer.startDate else {
+            goalTargetSeconds = 0
+            goalRecordedSeconds = 0
+            return
+        }
+        let day = calendar.startOfDay(for: start)
+        guard let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { return }
+        let descriptor = FetchDescriptor<WorkDay>(
+            predicate: #Predicate<WorkDay> { entry in
+                entry.date >= day && entry.date < nextDay && !entry.isDeleted
+            }
+        )
+        let entries = (try? modelContext.fetch(descriptor)) ?? []
+        let base = TimerManager.dailyGoalBase(
+            expectedHours: UserSettings.shared.expectedDailyHours(for: day, calendar: calendar),
+            entries: entries
+        )
+        goalTargetSeconds = base.targetSeconds
+        goalRecordedSeconds = base.recordedSeconds
+    }
+
+    // MARK: - Objectif du jour
+
+    @ViewBuilder
+    private func goalLabel(_ goal: TimerManager.DailyGoal) -> some View {
+        switch goal {
+        case .reachedAt(let date):
+            Label(
+                "timer.goal.reachedAt".localized(date.formatted(.dateTime.hour().minute())),
+                systemImage: "flag.checkered"
+            )
+            .font(.caption)
+            .foregroundStyle(DS.Colors.secondaryText)
+        case .reached(let overtimeSeconds):
+            Label(
+                "timer.goal.reached".localized(
+                    WorkTimeCalculations.formattedSignedSecondsRounded(Int(overtimeSeconds.rounded()))),
+                systemImage: "checkmark.circle.fill"
+            )
+            .font(.caption)
+            .monospacedDigit()
+            .foregroundStyle(DS.Colors.positive)
+            .contentTransition(.numericText())
+        }
+    }
+
+    /// Valeur VoiceOver : objectif, pause (durée longue) et alerte de plus de 24 h.
+    private func spokenDetails(
+        goal: TimerManager.DailyGoal?,
+        breakSeconds: TimeInterval?,
+        exceedsMaximum: Bool
+    ) -> String {
+        var parts: [String] = []
+        switch goal {
+        case .reachedAt(let date):
+            parts.append("timer.goal.reachedAt".localized(date.formatted(.dateTime.hour().minute())))
+        case .reached(let overtimeSeconds):
+            parts.append("timer.goal.reached.accessibility".localized(
+                HoursFormatter.spokenText(seconds: max(0, overtimeSeconds))))
+        case nil:
+            break
+        }
+        if timer.state == .paused {
+            parts.append("timer.paused".localized)
+        }
+        if let breakSeconds {
+            parts.append("timer.breakLabel".localized(HoursFormatter.spokenText(seconds: max(0, breakSeconds))))
+        }
+        if exceedsMaximum {
+            parts.append("timer.longSession.warning".localized)
+        }
+        return parts.joined(separator: ", ")
     }
 
     // MARK: - Presentation helpers
@@ -308,6 +455,78 @@ private struct LongSessionSheet: View {
                 dismiss()
             }
             Button("action.cancel".localized, role: .cancel) {}
+        }
+    }
+}
+
+// MARK: - Correction de l'heure d'arrivée
+
+/// Corrige l'heure d'arrivée d'une session lancée en retard. Les bornes
+/// viennent de `TimerManager.startAdjustmentRange` (pas dans le futur, pas avant
+/// minuit de la veille, pas après une pause déjà commencée).
+private struct AdjustStartSheet: View {
+    let onSave: (Date) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var startDate: Date
+    /// Plage figée à l'ouverture : le sélecteur ne doit pas bouger pendant la saisie.
+    private let range: ClosedRange<Date>
+    private let openedAt: Date
+    /// Plage qui déborde sur la veille (presque toujours) : le jour est aussi proposé,
+    /// sinon une arrivée avant minuit serait inaccessible pour un chrono lancé juste après.
+    private let showsDate: Bool
+
+    /// Raccourcis proposés : « il y a 5, 10 ou 15 min ».
+    private static let shortcutMinutes = [5, 10, 15]
+
+    init(start: Date, onSave: @escaping (Date) -> Void) {
+        self.onSave = onSave
+        let now = Date()
+        let allowed = TimerManager.shared.startAdjustmentRange(now: now) ?? start...start
+        openedAt = now
+        range = allowed
+        showsDate = !Calendar.current.isDate(allowed.lowerBound, inSameDayAs: allowed.upperBound)
+        _startDate = State(initialValue: min(max(start, allowed.lowerBound), allowed.upperBound))
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                DatePicker(
+                    "timer.adjustStart.time".localized,
+                    selection: $startDate,
+                    in: range,
+                    displayedComponents: showsDate ? [.date, .hourAndMinute] : [.hourAndMinute]
+                )
+            } footer: {
+                Text("timer.adjustStart.footer".localized)
+            }
+
+            Section {
+                ForEach(Self.shortcutMinutes, id: \.self) { minutes in
+                    let date = openedAt.addingTimeInterval(-Double(minutes) * 60)
+                    Button("timer.adjustStart.minutesAgo".localized(minutes)) {
+                        Haptic.impact(.light)
+                        startDate = date
+                    }
+                    // Hors plage (p. ex. après le début d'une pause) : raccourci indisponible.
+                    .disabled(!range.contains(date))
+                }
+            }
+        }
+        .navigationTitle("timer.adjustStart.title".localized)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("action.cancel".localized) { dismiss() }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("action.save".localized) {
+                    onSave(startDate)
+                    dismiss()
+                }
+                .fontWeight(.semibold)
+            }
         }
     }
 }
