@@ -20,7 +20,7 @@ Corrections de l'audit du 6 décembre 2026 (PR #4, #5 et #6).
 - Anfangssaldo der Überstunden mit Datum: Er wird am 1. Januar nicht mehr auf null gesetzt
 - Stoppuhr: Tagesziel und Korrektur der Ankunftszeit
 - Kalender: mit einem Wisch von Tag zu Tag, Schnellmenü auf jedem Tag
-- Mehrtägige Ferien in einem Eintrag
+- Mehrtägiger Urlaub in einem Eintrag
 - Suche im gesamten Verlauf
 - Siri ersetzt keinen bereits erfassten Tag mehr
 - Die Taste + der Arbeitstage schlägt heute vor
@@ -32,7 +32,7 @@ Corrections de l'audit du 6 décembre 2026 (PR #4, #5 et #6).
 - Dated starting overtime balance: it is no longer reset on January 1
 - Timer: daily goal and arrival time correction
 - Calendar: swipe from day to day, quick menu on each day
-- Multi-day vacations in a single entry
+- Multi-day time off in a single entry
 - Search across your whole history
 - Siri no longer replaces a day you already entered
 - The + button in Work Days suggests today
@@ -40,10 +40,7 @@ Corrections de l'audit du 6 décembre 2026 (PR #4, #5 et #6).
 - More reliable iCloud and Apple Watch sync
 - Calculation and display fixes
 
-## Si la 1.8.0 n'est pas encore publiée
-
-Ajouter en tête de chaque langue les lignes de `docs/version-1.8.0.md`, puisque les utilisateurs
-découvriront les deux versions d'un coup.
+La 1.8.0 était déjà publiée : notes propres à la 1.8.1, saisies telles quelles dans App Store Connect.
 
 ## Vérifications faites
 
