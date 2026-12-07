@@ -66,40 +66,11 @@ final class WorkDay {
 
     // MARK: - Public Methods
     func calculateHours() {
-        let settings = UserSettings.shared
-        let calendar = Calendar.current
-        var standardSeconds = 0
-
-        if type == .work || type == .compensatory || type == .training {
-            standardSeconds = Int(round(settings.expectedDailyHours(for: date, calendar: calendar) * 3600))
+        // N'écrit et ne date l'entrée que si une valeur change vraiment : un
+        // recalcul sans effet ne doit pas salir l'historique (sync CloudKit).
+        if applyCalculatedValues(includingOvertime: true) {
+            markModified()
         }
-
-        totalHours = 0
-        overtimeSeconds = 0
-
-        switch type {
-        case .work:
-            guard let start = startTime, let end = endTime else { return }
-            totalHours = WorkTimeCalculations.calculateTotalHours(
-                startTime: start, endTime: end, breakDuration: breakDuration
-            )
-            overtimeSeconds = Int(round(totalHours * 3600)) - standardSeconds
-        case .vacation, .halfDayVacation, .sickLeave, .holiday:
-            break
-        case .compensatory:
-            overtimeSeconds = -standardSeconds
-        case .training:
-            totalHours = Double(standardSeconds) / 3600.0
-        }
-
-        if !type.isWorkDay {
-            startTime = nil
-            endTime = nil
-            breakDuration = 0
-            bonusAmount = 0
-        }
-
-        markModified()
     }
 
     func updateData(startTime: Date?, endTime: Date?, breakDuration: TimeInterval) {
@@ -114,6 +85,10 @@ final class WorkDay {
             }
         }
         calculateHours()
+        // Modification explicite (formulaire, minuteur, Siri, montre) : on date
+        // toujours l'entrée, car les listes se rafraîchissent d'après modifiedAt
+        // (WorkDayRow), même si seule la note ou la date a changé.
+        markModified()
     }
 
     func markSynced(recordID: String? = nil) {
@@ -158,6 +133,57 @@ final class WorkDay {
     private func markModified() {
         modifiedAt = Date()
         needsSync = true
+    }
+
+    /// Calcule les heures (et le solde si demandé) à partir des réglages courants,
+    /// puis n'écrit que les propriétés dont la valeur change.
+    /// Retourne `true` si au moins une propriété a été modifiée.
+    private func applyCalculatedValues(includingOvertime: Bool) -> Bool {
+        let settings = UserSettings.shared
+        let calendar = Calendar.current
+        var standardSeconds = 0
+
+        if type == .work || type == .compensatory || type == .training {
+            standardSeconds = Int(round(settings.expectedDailyHours(for: date, calendar: calendar) * 3600))
+        }
+
+        var newTotalHours = 0.0
+        var newOvertimeSeconds = 0
+
+        switch type {
+        case .work:
+            if let start = startTime, let end = endTime {
+                newTotalHours = WorkTimeCalculations.calculateTotalHours(
+                    startTime: start, endTime: end, breakDuration: breakDuration
+                )
+                newOvertimeSeconds = Int(round(newTotalHours * 3600)) - standardSeconds
+            }
+        case .vacation, .halfDayVacation, .sickLeave, .holiday:
+            break
+        case .compensatory:
+            newOvertimeSeconds = -standardSeconds
+        case .training:
+            newTotalHours = Double(standardSeconds) / 3600.0
+        }
+
+        var changed = false
+        if totalHours != newTotalHours {
+            totalHours = newTotalHours
+            changed = true
+        }
+        if includingOvertime, overtimeSeconds != newOvertimeSeconds {
+            overtimeSeconds = newOvertimeSeconds
+            changed = true
+        }
+
+        if !type.isWorkDay {
+            if startTime != nil { startTime = nil; changed = true }
+            if endTime != nil { endTime = nil; changed = true }
+            if breakDuration != 0 { breakDuration = 0; changed = true }
+            if bonusAmount != 0 { bonusAmount = 0; changed = true }
+        }
+
+        return changed
     }
 }
 
@@ -286,34 +312,44 @@ extension WorkDay {
     /// `UserSettings.expectedDailyHours(for:)`. Retourne le nombre de journées modifiées.
     @discardableResult
     static func recalculateOvertime(in context: ModelContext) throws -> Int {
+        // Mémorisé avant toute écriture : on ne peut annuler sans risque que si
+        // rien d'autre n'était déjà en attente dans ce contexte.
+        let hadPendingChanges = context.hasChanges
         let descriptor = FetchDescriptor<WorkDay>(
             predicate: #Predicate<WorkDay> { !$0.isDeleted }
         )
         let days = try context.fetch(descriptor)
-        let previousValues = Dictionary(uniqueKeysWithValues: days.map {
-            ($0.id, ($0.totalHours, $0.overtimeSeconds))
-        })
+        // Tableau aligné sur `days` : pas de dictionnaire par id, qui planterait
+        // si deux entrées partageaient le même UUID.
+        let previousOvertime = days.map(\.overtimeSeconds)
+        var changedIndices = Set<Int>()
 
-        for day in days {
+        for (index, day) in days.enumerated() {
             switch day.type {
             case .work, .compensatory, .training:
-                day.calculateHours()
+                // Le solde est réparti par date juste après : seules les heures et
+                // les champs dérivés sont mis à jour ici, et seulement s'ils changent.
+                if day.applyCalculatedValues(includingOvertime: false) {
+                    day.markModified()
+                    changedIndices.insert(index)
+                }
             case .vacation, .halfDayVacation, .sickLeave, .holiday:
                 continue
             }
         }
 
         _ = reconcileDailyOvertime(for: days)
-        let updatedCount = days.reduce(into: 0) { count, day in
-            guard let previous = previousValues[day.id] else { return }
-            if abs(day.totalHours - previous.0) > 0.000_1
-                || day.overtimeSeconds != previous.1 {
-                count += 1
-            }
+        for (index, day) in days.enumerated() where day.overtimeSeconds != previousOvertime[index] {
+            changedIndices.insert(index)
         }
+        let updatedCount = changedIndices.count
 
         if updatedCount > 0 {
             try context.save()
+        } else if !hadPendingChanges && context.hasChanges {
+            // Aucune journée n'a changé et rien n'était en attente avant le recalcul :
+            // on annule par sécurité pour ne laisser aucune entrée marquée modifiée.
+            context.rollback()
         }
         return updatedCount
     }

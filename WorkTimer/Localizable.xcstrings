@@ -15616,6 +15616,36 @@
         }
       }
     },
+    "settings.reset.allData.button" : {
+      "comment" : "Bouton destructif de réinitialisation (alerte et carte) : efface toutes les journées sur tous les appareils iCloud",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Daten löschen"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Daten löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erase All Data"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout effacer"
+          }
+        }
+      }
+    },
     "settings.reset.button" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15641,6 +15671,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réinitialiser les paramètres"
+          }
+        }
+      }
+    },
+    "settings.reset.confirm.icloud.message" : {
+      "comment" : "Message de l'alerte de confirmation de réinitialisation (remplace settings.reset.confirm.message)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Ihre Daten (Arbeitstage, Urlaub, Notizen usw.) werden auf allen Geräten, die mit demselben iCloud-Account verbunden sind (iPhone, iPad, Apple Watch), endgültig gelöscht, und alle Einstellungen werden auf ihre Standardwerte zurückgesetzt. Diese Aktion ist unwiderruflich. Exportieren Sie Ihre Daten zuerst als CSV, wenn Sie eine Kopie behalten möchten."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Ihre Daten (Arbeitstage, Ferien, Notizen usw.) werden auf allen Geräten, die mit demselben iCloud-Account verbunden sind (iPhone, iPad, Apple Watch), endgültig gelöscht, und alle Einstellungen werden auf ihre Standardwerte zurückgesetzt. Diese Aktion ist unwiderruflich. Exportieren Sie Ihre Daten zuerst als CSV, wenn Sie eine Kopie behalten möchten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All your data (work days, vacations, notes, etc.) will be permanently deleted on every device signed in to the same iCloud account (iPhone, iPad, Apple Watch), and all settings will return to their default values. This action is irreversible. Export your data to CSV first if you want to keep a copy."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toutes vos données (jours travaillés, vacances, notes, etc.) seront définitivement supprimées sur tous les appareils connectés au même compte iCloud (iPhone, iPad, Apple Watch), et tous les réglages reviendront à leurs valeurs par défaut. Cette action est irréversible. Exportez d'abord vos données en CSV si vous souhaitez en garder une copie."
           }
         }
       }
@@ -15703,6 +15763,36 @@
         }
       }
     },
+    "settings.reset.exportFirst" : {
+      "comment" : "Bouton de l'alerte de réinitialisation : exporte toutes les journées en CSV (disponible sans Pro)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst exportieren (CSV)"
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuerst exportieren (CSV)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Export first (CSV)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter d'abord (CSV)"
+          }
+        }
+      }
+    },
     "settings.reset.warning" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -15728,6 +15818,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Attention"
+          }
+        }
+      }
+    },
+    "settings.reset.warning.icloud.message" : {
+      "comment" : "Texte d'avertissement de la carte Réinitialiser (remplace settings.reset.warning.message, sans « comme une nouvelle installation »)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Aktion löscht alle Ihre Daten (Arbeitstage, Urlaub, Notizen usw.) endgültig auf allen Geräten, die mit demselben iCloud-Account verbunden sind, und setzt alle Einstellungen auf ihre Standardwerte zurück. Diese Aktion ist unwiderruflich."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Aktion löscht alle Ihre Daten (Arbeitstage, Ferien, Notizen usw.) endgültig auf allen Geräten, die mit demselben iCloud-Account verbunden sind, und setzt alle Einstellungen auf ihre Standardwerte zurück. Diese Aktion ist unwiderruflich."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This action will permanently delete all your data (work days, vacations, notes, etc.) on every device signed in to the same iCloud account, and reset all settings to their default values. This action is irreversible."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette action supprimera définitivement toutes vos données (jours travaillés, vacances, notes, etc.) sur tous les appareils connectés au même compte iCloud, et réinitialisera tous les paramètres à leurs valeurs par défaut. Cette action est irréversible."
           }
         }
       }

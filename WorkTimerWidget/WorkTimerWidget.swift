@@ -60,9 +60,14 @@ struct WorkTimerProvider: TimelineProvider {
 // MARK: - Formatage
 
 private func formatHours(_ hours: Double) -> String {
-    let h = Int(hours)
-    let m = Int((hours - Double(h)) * 60)
-    return m == 0 ? "\(h)h" : String(format: "%dh%02d", h, m)
+    // Arrondi à la minute avant de découper : sans lui, 7,333… h (440 min)
+    // s'affichait « 7h19 » à cause de l'imprécision des nombres à virgule.
+    let totalMinutes = Int((hours * 60).rounded())
+    let sign = totalMinutes < 0 ? "-" : ""
+    let absMinutes = Swift.abs(totalMinutes)
+    let h = absMinutes / 60
+    let m = absMinutes % 60
+    return m == 0 ? "\(sign)\(h)h" : String(format: "%@%dh%02d", sign, h, m)
 }
 
 private func formatOvertime(_ seconds: Int) -> String {
@@ -156,7 +161,7 @@ struct WorkTimerWidgetEntryView: View {
             Text(formatOvertime(entry.overtimeSeconds))
                 .font(.caption)
                 .fontWeight(.semibold)
-                .foregroundStyle(entry.overtimeSeconds >= 0 ? .green : .red)
+                .foregroundStyle(entry.overtimeSeconds >= 0 ? Color("PositiveBalance") : Color("NegativeBalance"))
         }
         .containerBackground(.fill.tertiary, for: .widget)
     }
@@ -172,7 +177,7 @@ struct WorkTimerWidgetEntryView: View {
             )
             statColumn(
                 icon: entry.overtimeSeconds >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill",
-                color: entry.overtimeSeconds >= 0 ? .green : .red,
+                color: entry.overtimeSeconds >= 0 ? Color("PositiveBalance") : Color("NegativeBalance"),
                 value: formatOvertime(entry.overtimeSeconds),
                 label: String(localized: "widget.overtime")
             )

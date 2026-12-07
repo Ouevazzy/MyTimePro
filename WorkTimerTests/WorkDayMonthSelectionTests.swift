@@ -61,4 +61,44 @@ struct WorkDayMonthSelectionTests {
         #expect(!selection.contains(makeDate(year: 2026, month: 3, day: 1, calendar: calendar), calendar: calendar))
         #expect(!selection.contains(makeDate(year: 2025, month: 2, day: 14, calendar: calendar), calendar: calendar))
     }
+
+    @Test("Le bouton + propose aujourd'hui quand le mois affiche est le mois en cours")
+    func defaultEntryDateIsTodayInCurrentMonth() {
+        let calendar = makeCalendar()
+        let today = makeDate(year: 2026, month: 12, day: 6, calendar: calendar)
+            .addingTimeInterval(14 * 3600 + 25 * 60)
+        let selection = WorkDayMonthSelection(date: today, calendar: calendar)
+
+        let proposed = selection.defaultEntryDate(today: today, calendar: calendar)
+
+        #expect(proposed == calendar.startOfDay(for: today))
+        #expect(calendar.component(.day, from: proposed) == 6)
+    }
+
+    @Test("Le bouton + propose le 1er du mois affiche pour un autre mois")
+    func defaultEntryDateIsFirstDayInOtherMonth() throws {
+        let calendar = makeCalendar()
+        let today = makeDate(year: 2026, month: 12, day: 6, calendar: calendar)
+        let current = WorkDayMonthSelection(date: today, calendar: calendar)
+        let previous = try #require(current.addingMonths(-1, calendar: calendar))
+        let next = try #require(current.addingMonths(1, calendar: calendar))
+
+        #expect(previous.defaultEntryDate(today: today, calendar: calendar)
+            == makeDate(year: 2026, month: 11, day: 1, calendar: calendar))
+        #expect(next.defaultEntryDate(today: today, calendar: calendar)
+            == makeDate(year: 2027, month: 1, day: 1, calendar: calendar))
+    }
+
+    @Test("Le bouton + ne confond pas le meme mois d'une autre annee")
+    func defaultEntryDateIgnoresSameMonthOfAnotherYear() {
+        let calendar = makeCalendar()
+        let today = makeDate(year: 2026, month: 12, day: 6, calendar: calendar)
+        let lastYear = WorkDayMonthSelection(
+            date: makeDate(year: 2025, month: 12, day: 20, calendar: calendar),
+            calendar: calendar
+        )
+
+        #expect(lastYear.defaultEntryDate(today: today, calendar: calendar)
+            == makeDate(year: 2025, month: 12, day: 1, calendar: calendar))
+    }
 }

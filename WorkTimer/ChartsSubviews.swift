@@ -13,16 +13,9 @@ import Charts
 
 enum ChartPalette {
     /// Couleur de référence d'un type d'activité (légendes et pastilles de détail).
+    /// Reprend `WorkDayType.color` : une seule palette dans toute l'app.
     static func color(for type: WorkDayType) -> Color {
-        switch type {
-        case .work: return .accentColor
-        case .vacation: return .green
-        case .halfDayVacation: return .mint
-        case .sickLeave: return .orange
-        case .holiday: return .purple
-        case .compensatory: return .pink
-        case .training: return .teal
-        }
+        type.color
     }
 }
 
@@ -124,14 +117,17 @@ struct MonthlyChartView: View {
                     .accessibilityLabel(item.monthName)
                     .accessibilityValue(WorkTimeCalculations.formattedHoursRounded(item.totalHours))
 
-                    // Overtime / déficit en superposition.
+                    // Overtime / déficit en superposition : barre plus étroite, non empilée,
+                    // qui part de zéro devant la barre du total (le haut du total reste juste).
                     // BarMark toujours émis (hauteur nulle si overtime == 0) pour éviter
                     // un _ConditionalContent dont la conformité à ChartContent exige iOS 27+.
                     BarMark(
                         x: .value("charts.axis.month".localized, item.monthName),
-                        y: .value("charts.axis.overtime".localized, animate ? abs(item.overtime) : 0)
+                        y: .value("charts.axis.overtime".localized, animate ? abs(item.overtime) : 0),
+                        width: .ratio(0.4),
+                        stacking: .unstacked
                     )
-                    .foregroundStyle((item.overtime >= 0 ? Color.green : Color.red).opacity(0.7))
+                    .foregroundStyle(item.overtime >= 0 ? DS.Colors.positive : DS.Colors.negative)
                     .cornerRadius(4)
                     .accessibilityHidden(true)
                 }
@@ -145,8 +141,8 @@ struct MonthlyChartView: View {
                 // Légende
                 HStack(spacing: 20) {
                     legendItem(color: .purple, text: "charts.legend.total".localized)
-                    legendItem(color: .green, text: "charts.legend.surplus".localized)
-                    legendItem(color: .red, text: "charts.legend.deficit".localized)
+                    legendItem(color: DS.Colors.positive, text: "charts.legend.surplus".localized)
+                    legendItem(color: DS.Colors.negative, text: "charts.legend.deficit".localized)
                 }
                 .font(.caption)
             }
@@ -317,7 +313,7 @@ struct ChartsSummaryView: View {
                     title: "stats.overtimeHours".localized,
                     value: formatOvertime(summary.overtimeSeconds),
                     icon: summary.overtimeSeconds >= 0 ? "arrow.up.circle.fill" : "arrow.down.circle.fill",
-                    color: summary.overtimeSeconds >= 0 ? .green : .red
+                    color: DS.Colors.balance(Double(summary.overtimeSeconds))
                 )
 
                 summaryCard(

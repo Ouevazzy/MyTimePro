@@ -154,11 +154,11 @@ struct StatsView: View {
             }
 
             VStack(spacing: DS.Spacing.md) {
-                StatSummaryRow(icon: "briefcase", title: "stats.workDays".localized, value: formatWholeDays(yearlyStats.workDays))
+                StatSummaryRow(icon: WorkDayType.work.icon, title: "stats.workDays".localized, value: formatWholeDays(yearlyStats.workDays))
                 Divider()
-                StatSummaryRow(icon: "umbrella", title: "stats.vacationDays".localized, value: formatDaysValue(yearlyStats.vacationDays), subtitle: formatDaysAsHours(yearlyStats.vacationDays))
+                StatSummaryRow(icon: WorkDayType.vacation.icon, title: "stats.vacationDays".localized, value: formatDaysValue(yearlyStats.vacationDays), subtitle: formatDaysAsHours(yearlyStats.vacationDays))
                 Divider()
-                StatSummaryRow(icon: "cross", title: "stats.sickDays".localized, value: formatWholeDays(yearlyStats.sickDays))
+                StatSummaryRow(icon: WorkDayType.sickLeave.icon, title: "stats.sickDays".localized, value: formatWholeDays(yearlyStats.sickDays))
                 // Bonus seulement s'il y en a : « CHF 0 » n'apprend rien.
                 if yearlyStats.totalBonus != 0 {
                     Divider()

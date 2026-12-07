@@ -50,6 +50,8 @@ struct SiriSummaryCacheService {
         } catch {
             AppLogger.error("Siri summary cache refresh failed", category: AppLogger.data, error: error)
         }
+        // Publie aussi vers la montre (sans effet tant que la session WatchConnectivity n'est pas activée).
+        PhoneWatchConnectivity.shared.pushSummary()
     }
 
     func snapshotFromPersistentStore() throws -> SiriSummarySnapshot {
@@ -141,6 +143,13 @@ struct SiriSummaryCacheService {
     }
 
     private static func modelContainer() throws -> ModelContainer {
+        // Réutilise d'abord le conteneur de l'app : un second conteneur CloudKit sur la même base
+        // dans le même processus n'est pas pris en charge.
+        if let appContainer = AppModelContainer.shared {
+            return appContainer
+        }
+
+        // Repli : l'intention tourne sans que l'app ait créé son conteneur.
         if let persistentContainer {
             return persistentContainer
         }

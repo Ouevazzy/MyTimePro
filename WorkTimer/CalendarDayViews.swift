@@ -31,13 +31,24 @@ struct CalendarPill: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
+    /// Heures : texte coloré selon le solde (couleurs d'assets contrastées).
+    /// Absences : la couleur du type reste sur le fond, le libellé est neutre,
+    /// car teal et mint sont trop clairs pour du texte. Sur fond plein (Réduire la
+    /// transparence), le noir reste lisible sur toutes les couleurs système.
+    private var textColor: Color {
+        if neutralBackground {
+            return reduceTransparency ? Color.white : color
+        }
+        return reduceTransparency ? Color.black : Color.primary
+    }
+
     var body: some View {
         Text(text)
             .font(.caption2)
             .fontWeight(.semibold)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .foregroundStyle(reduceTransparency ? Color.white : color)
+            .foregroundStyle(textColor)
             .padding(.horizontal, 4)
             .padding(.vertical, 2)
             .frame(maxWidth: .infinity)
@@ -390,7 +401,8 @@ struct WorkDayTimelineView: View {
                 .font(.caption2)
                 .lineLimit(1)
             }
-            .foregroundStyle(workDay.type.color)
+            // Couleur du type sur le fond et le liseré : le texte reste en .primary (lisibilité de teal et mint).
+            .foregroundStyle(.primary)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

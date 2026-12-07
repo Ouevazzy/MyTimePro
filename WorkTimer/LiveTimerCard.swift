@@ -215,7 +215,8 @@ struct LiveTimerCard: View {
     private var accentColor: Color {
         switch timer.state {
         case .idle: return .blue
-        case .running: return .green
+        // Bleu « travail » et non vert : le vert est réservé au solde positif affiché juste en dessous.
+        case .running: return DS.Colors.work
         case .paused: return .orange
         }
     }

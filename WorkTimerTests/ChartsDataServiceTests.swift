@@ -7,6 +7,7 @@
 
 import Testing
 import Foundation
+import SwiftUI
 @testable import WorkTimer
 
 @Suite("Calculs des graphiques (ChartsDataService)")
@@ -140,6 +141,72 @@ struct ChartsDataServiceTests {
         #expect(monthly.count == 2)
         #expect(monthly.map(\.month) == [1, 3])
         #expect(abs((monthly.first?.totalHours ?? 0) - 8.0) < 0.01)
+    }
+
+    @Test("Le solde mensuel additionne aussi les jours de compensation, comme le résumé")
+    func monthlyOvertimeIncludesCompensatoryDays() {
+        let standardSeconds = 29_520 // 8,2 h
+        let days = [
+            makeWorkDay(date: makeDate(year: 2025, month: 3, day: 3), type: .work, totalHours: 10.2, overtimeSeconds: 7200),
+            makeWorkDay(date: makeDate(year: 2025, month: 3, day: 4), type: .compensatory, overtimeSeconds: -standardSeconds)
+        ]
+
+        let monthly = ChartsDataService.monthlyData(from: days)
+        let summary = ChartsDataService.summary(from: days)
+
+        #expect(monthly.count == 1)
+        let march = monthly.first
+        // Les heures et le nombre de jours ne comptent que le travail.
+        #expect(abs((march?.totalHours ?? 0) - 10.2) < 0.01)
+        #expect(march?.workDays == 1)
+        // Le solde reprend toutes les entrées : +2 h − 8,2 h = −6,2 h.
+        let expectedOvertime = Double(7200 - standardSeconds) / 3600.0
+        #expect(abs((march?.overtime ?? 0) - expectedOvertime) < 0.001)
+        #expect(abs((march?.overtime ?? 0) - Double(summary.overtimeSeconds) / 3600.0) < 0.001)
+    }
+
+    @Test("Un mois avec seulement de la compensation apparaît avec son solde négatif")
+    func monthlyShowsCompensatoryOnlyMonth() {
+        let days = [
+            makeWorkDay(date: makeDate(year: 2025, month: 1, day: 6), type: .work, totalHours: 8),
+            makeWorkDay(date: makeDate(year: 2025, month: 2, day: 3), type: .compensatory, overtimeSeconds: -28_800),
+            makeWorkDay(date: makeDate(year: 2025, month: 4, day: 7), type: .vacation)
+        ]
+
+        let monthly = ChartsDataService.monthlyData(from: days)
+
+        // Février (solde non nul) apparaît ; avril (vacances, solde nul) non.
+        #expect(monthly.map(\.month) == [1, 2])
+        let february = monthly.last
+        #expect(february?.totalHours == 0)
+        #expect(february?.workDays == 0)
+        #expect(abs((february?.overtime ?? 0) + 8.0) < 0.001)
+    }
+
+    // MARK: - Weekly
+
+    @Test("Le solde hebdomadaire additionne aussi les jours de compensation")
+    func weeklyOvertimeIncludesCompensatoryDays() {
+        // Mardi 4 et mercredi 5 mars 2025 : même semaine quel que soit le premier jour de la semaine.
+        let days = [
+            makeWorkDay(date: makeDate(year: 2025, month: 3, day: 4), type: .work, totalHours: 10, overtimeSeconds: 7200),
+            makeWorkDay(date: makeDate(year: 2025, month: 3, day: 5), type: .compensatory, overtimeSeconds: -28_800)
+        ]
+
+        let weekly = ChartsDataService.weeklyData(from: days)
+
+        #expect(weekly.count == 1)
+        #expect(abs((weekly.first?.totalHours ?? 0) - 10.0) < 0.01)
+        #expect(abs((weekly.first?.overtime ?? 0) + 6.0) < 0.001)
+    }
+
+    // MARK: - Palette
+
+    @Test("La palette des graphiques reprend la couleur de chaque type")
+    func chartPaletteMatchesWorkDayTypeColor() {
+        for type in WorkDayType.allCases {
+            #expect(ChartPalette.color(for: type) == type.color)
+        }
     }
 
     // MARK: - Ordered Types
