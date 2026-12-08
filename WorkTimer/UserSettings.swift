@@ -58,7 +58,11 @@ final class UserSettings {
         return Calendar.current.date(from: DateComponents(year: key / 10000, month: key / 100 % 100, day: key % 100)) ?? .distantPast
     }
 
-    func editContract(effective date: Date, _ edit: () -> Void) {
+    /// Modifie l'horaire ou le taux à partir de `date`. Les jours d'avant gardent
+    /// l'ancien contrat, sauf si aucune journée n'existe avant `date`
+    /// (`hasEntriesBefore`) : il n'y a alors rien à protéger, et le premier réglage
+    /// vaut aussi pour les journées saisies ensuite sur les jours passés.
+    func editContract(effective date: Date, hasEntriesBefore: (Date) -> Bool = { _ in true }, _ edit: () -> Void) {
         let key = dayKey(date)
         guard key >= (previousContracts.last?.endDay ?? 0) else { return }
         func hours() -> [Double] {
@@ -68,6 +72,7 @@ final class UserSettings {
         let previous = PreviousContract(endDay: key, hours: hours(), rate: hourlyRate)
         edit()
         guard previous.hours != hours() || previous.rate != hourlyRate else { return }
+        guard hasEntriesBefore(date) else { return }
         if previousContracts.last?.endDay != key {
             previousContracts.append(previous)
             if let data = try? JSONEncoder().encode(previousContracts) {
@@ -270,7 +275,9 @@ final class UserSettings {
     private let defaultDailyHours: Double = 8.0
     private let defaultDailyHoursByWeekday: [Double] = [8.2, 8.2, 8.2, 8.2, 8.2, 0, 0]
     private let defaultVacationDays: Int = 25
-    private let defaultVacationStartDate: Date = Calendar.current.date(from: DateComponents(year: Calendar.current.component(.year, from: Date()), month: 1, day: 1)) ?? Date()
+    /// 1er janvier de l'année du lancement. Enregistrée une fois dans iCloud si
+    /// la date d'engagement manque (voir loadFromiCloud), pour ne plus glisser.
+    private let defaultVacationStartDate: Date
     private let defaultInitialVacationDays: Double = 0.0
     private let defaultInitialOvertimeHours: Double = 0.0
 
@@ -283,8 +290,12 @@ final class UserSettings {
     }
     
     // MARK: - Initialisation privée (Singleton)
-    init(store: NSUbiquitousKeyValueStore?) {
+    /// - Parameter now: date du lancement (année de la date d'engagement par défaut), injectable pour les tests.
+    init(store: NSUbiquitousKeyValueStore?, now: Date = Date()) {
         self.iCloudStore = store
+        let calendar = Calendar.current
+        self.defaultVacationStartDate = calendar.date(from: DateComponents(
+            year: calendar.component(.year, from: now), month: 1, day: 1)) ?? now
         self.weeklyHours         = defaultWeeklyHours
         self.workingDays         = defaultWorkingDays
         self.standardDailyHours  = defaultDailyHours
@@ -352,6 +363,13 @@ final class UserSettings {
         if iCloudStore.object(forKey: Keys.vacationStartDate) != nil {
             let timeInterval = iCloudStore.double(forKey: Keys.vacationStartDate)
             self.vacationStartDate = Date(timeIntervalSince1970: timeInterval)
+        } else {
+            // Jamais réglée : la date par défaut (1er janvier de l'année en cours) est
+            // enregistrée une fois, sinon elle avancerait d'un an chaque 1er janvier et
+            // le solde de congés repartirait du solde initial. Une valeur d'iCloud
+            // arrivée plus tard l'emporte : avant le premier téléchargement, le système
+            // ignore cette écriture, puis iCloudStoreDidChangeExternally relit la clé.
+            iCloudStore.set(vacationStartDate.timeIntervalSince1970, forKey: Keys.vacationStartDate)
         }
         
         // Charger les jours de vacances initiaux
@@ -385,10 +403,31 @@ final class UserSettings {
         self.hasCompletedOnboarding = iCloudStore.bool(forKey: Keys.hasCompletedOnboarding)
     }
     
+    /// Clés réécrites à chaque saisie, sans effet sur les rappels ni sur les résumés.
+    private static let lastUsedKeys: Set<String> = [
+        Keys.lastStartTimeInterval, Keys.lastEndTimeInterval, Keys.lastBreakDuration
+    ]
+
     @objc private func iCloudStoreDidChangeExternally(_ notification: Notification) {
+        let changedKeys = notification.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String]
+        let affectsOutputs = changedKeys.map { !Set($0).isSubset(of: Self.lastUsedKeys) } ?? true
         DispatchQueue.main.async { [weak self] in
-            self?.loadFromiCloud()
-            self?.updateDailyHours()
+            guard let self else { return }
+            self.loadFromiCloud()
+            self.updateDailyHours()
+            guard affectsOutputs, self === UserSettings.shared else { return }
+            MainActor.assumeIsolated { Self.refreshDependentOutputs() }
+        }
+    }
+
+    /// Réglage changé sur un autre appareil (solde de départ, horaire, fériés,
+    /// format des heures) : replanifie les rappels et rafraîchit Siri, le widget et
+    /// la montre, comme au passage au premier plan. Rien n'est réécrit dans iCloud.
+    @MainActor
+    private static func refreshDependentOutputs() {
+        NotificationService.shared.scheduleNotifications()
+        if let container = AppModelContainer.shared {
+            SiriSummaryCacheService().refresh(using: container.mainContext)
         }
     }
     

@@ -80,7 +80,7 @@ struct WorkTimeSettingsSection: View {
                     hours: $weeklyHours, isPresented: $showingHoursPicker,
                     onSave: { newValue in
                         // Le didSet de weeklyHours recalcule standardDailyHours à la valeur exacte.
-                        settings.editContract(effective: effectiveDate) {
+                        settings.editContract(effective: effectiveDate, hasEntriesBefore: hasEntriesBefore) {
                             settings.weeklyHours = newValue
                         }
                     }
@@ -120,6 +120,24 @@ struct WorkTimeSettingsSection: View {
         }
     }
 
+    // MARK: - Historique de l'horaire
+
+    /// Passé à `editContract` : sans journée avant la date d'effet, aucun ancien
+    /// horaire n'est conservé (le premier réglage vaut aussi pour les jours passés).
+    private func hasEntriesBefore(_ date: Date) -> Bool {
+        Self.hasEntries(before: date, in: modelContext)
+    }
+
+    /// Une journée (non supprimée) existe-t-elle avant le jour de `date` ?
+    /// En cas d'erreur de lecture, on répond oui pour garder l'historique.
+    static func hasEntries(before date: Date, in context: ModelContext, calendar: Calendar = .current) -> Bool {
+        let start = calendar.startOfDay(for: date)
+        var descriptor = FetchDescriptor<WorkDay>(predicate: #Predicate { !$0.isDeleted && $0.date < start })
+        descriptor.fetchLimit = 1
+        guard let found = try? context.fetch(descriptor) else { return true }
+        return !found.isEmpty
+    }
+
     // MARK: - Sub-views
 
     private var weeklyHoursRow: some View {
@@ -150,7 +168,7 @@ struct WorkTimeSettingsSection: View {
                         Spacer()
                         Toggle(weekDays[index], isOn: Binding(get: { settings.workingDays[index] }, set: { on in
                             // Le didSet de workingDays recalcule standardDailyHours à la valeur exacte.
-                            settings.editContract(effective: effectiveDate) {
+                            settings.editContract(effective: effectiveDate, hasEntriesBefore: hasEntriesBefore) {
                                 settings.workingDays[index] = on
                             }
                         }))
@@ -191,7 +209,7 @@ struct WorkTimeSettingsSection: View {
                 get: { settings.useCustomDailyHours },
                 set: { newValue in
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        settings.editContract(effective: effectiveDate) { settings.useCustomDailyHours = newValue }
+                        settings.editContract(effective: effectiveDate, hasEntriesBefore: hasEntriesBefore) { settings.useCustomDailyHours = newValue }
                     }
                 }
             )) {
@@ -294,7 +312,7 @@ struct WorkTimeSettingsSection: View {
         // Valeur inchangée : aucune écriture, donc aucun historique de contrat créé.
         guard week[index] != newValue else { return }
         week[index] = newValue
-        settings.editContract(effective: effectiveDate) { settings.dailyHoursByWeekday = week }
+        settings.editContract(effective: effectiveDate, hasEntriesBefore: hasEntriesBefore) { settings.dailyHoursByWeekday = week }
     }
 
     private func setDayWorking(_ index: Int, on: Bool) {
@@ -381,7 +399,7 @@ struct WorkTimeSettingsSection: View {
             TextField(
                 "settings.workTime.hourlyRate".localized,
                 value: Binding(get: { settings.hourlyRate }, set: { rate in
-                    settings.editContract(effective: effectiveDate) { settings.hourlyRate = max(0, rate) }
+                    settings.editContract(effective: effectiveDate, hasEntriesBefore: hasEntriesBefore) { settings.hourlyRate = max(0, rate) }
                 }),
                 format: .currency(code: Locale.current.currency?.identifier ?? "EUR")
             )
