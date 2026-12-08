@@ -207,19 +207,35 @@ struct DayToggleButton: View {
             Text(day)
                 .font(.caption)
                 .fontWeight(isSelected ? .bold : .regular)
-                .foregroundStyle(isSelected ? .white : (isEnabled ? .primary : .secondary))
+                .foregroundStyle(textColor)
                 .frame(width: 40, height: 40)
-                .background(
-                    Circle()
-                        .fill(isSelected ? Color.blue : Color(.systemGray5))
-                )
+                .background(Circle().fill(fillColor))
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1.0 : 0.5)
         .accessibilityLabel(accessibilityName)
         .accessibilityValue(isSelected ? "notification.day.selected".localized : "notification.day.notSelected".localized)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    // Sans autorisation, les jours restent lisibles : l'ancien estompage à 50 %
+    // donnait du blanc sur bleu pâle. Un jour choisi garde son texte bleu sur
+    // un fond bleu léger, un jour non choisi passe en gris.
+    private var textColor: Color {
+        switch (isSelected, isEnabled) {
+        case (true, true): .white
+        case (true, false): .blue
+        case (false, true): .primary
+        case (false, false): .secondary
+        }
+    }
+
+    private var fillColor: Color {
+        switch (isSelected, isEnabled) {
+        case (true, true): .blue
+        case (true, false): .blue.opacity(0.15)
+        case (false, _): Color(.systemGray5)
+        }
     }
 }
 

@@ -27,6 +27,8 @@ struct PeriodNavigator: View {
     let onPrevious: @MainActor () -> Void
     let onNext: @MainActor () -> Void
 
+    private static let iconSize: CGFloat = 30
+
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
             stepButton(
@@ -94,13 +96,19 @@ struct PeriodNavigator: View {
         action: @escaping @MainActor () -> Void
     ) -> some View {
         Button(action: action) {
+            // Le style verre ajoute sa propre marge autour du libellé : un cadre
+            // de 44 pt donnait un gros ovale. Avec ce cadre réduit et la forme
+            // ronde, le bouton fait environ 44 pt, comme ceux de la barre du haut.
             Image(systemName: icon)
-                .font(.title3)
+                .font(.body)
                 .fontWeight(.semibold)
-                .frame(width: DS.Touch.minSize, height: DS.Touch.minSize)
-                .contentShape(Rectangle())
+                // Plafond : aux plus grandes tailles de texte, le chevron reste dans
+                // le rond, et le titre de période garde la place du milieu.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .frame(width: Self.iconSize, height: Self.iconSize)
         }
         .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
         .disabled(!isEnabled)
         .accessibilityLabel(label)
         .accessibilityHint(hint ?? "")
