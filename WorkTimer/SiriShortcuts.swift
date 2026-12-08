@@ -94,35 +94,39 @@ class SiriShortcutsHelper {
         return true
     }
     
-    /// Met à jour les données en cache pour Siri
-    func updateCachedData(overtimeSeconds: Int, vacationBalance: Double, weeklyHours: Double = 0) {
+    /// Met à jour les données en cache pour Siri.
+    /// - Parameter computedAt: moment pour lequel les valeurs ont été calculées ; sans
+    ///   date connue, l'ancienne est retirée plutôt que de dater les nouvelles heures.
+    func updateCachedData(overtimeSeconds: Int, vacationBalance: Double, weeklyHours: Double = 0, computedAt: Date? = nil) {
         UserDefaults.standard.set(overtimeSeconds, forKey: "cached_overtime_seconds")
         UserDefaults.standard.set(vacationBalance, forKey: "cached_vacation_balance")
         UserDefaults.standard.set(weeklyHours, forKey: "cached_weekly_hours")
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "cached_summary_date")
+        if let computedAt {
+            UserDefaults.standard.set(computedAt.timeIntervalSince1970, forKey: "cached_summary_date")
+        } else {
+            UserDefaults.standard.removeObject(forKey: "cached_summary_date")
+        }
     }
 
     func updateCachedData(_ snapshot: SiriSummarySnapshot) {
         updateCachedData(
             overtimeSeconds: snapshot.overtimeSeconds,
             vacationBalance: snapshot.vacationBalance,
-            weeklyHours: snapshot.weeklyHours
+            weeklyHours: snapshot.weeklyHours,
+            computedAt: snapshot.computedAt
         )
     }
 
+    /// Valeurs en cache, avec le moment de leur calcul (`nil` avant le premier) :
+    /// les heures de la semaine ne valent que pour la semaine de ce calcul.
     func cachedSummarySnapshot() -> SiriSummarySnapshot {
-        SiriSummarySnapshot(
+        let interval = UserDefaults.standard.double(forKey: "cached_summary_date")
+        return SiriSummarySnapshot(
             overtimeSeconds: UserDefaults.standard.integer(forKey: "cached_overtime_seconds"),
             vacationBalance: UserDefaults.standard.double(forKey: "cached_vacation_balance"),
-            weeklyHours: UserDefaults.standard.double(forKey: "cached_weekly_hours")
+            weeklyHours: UserDefaults.standard.double(forKey: "cached_weekly_hours"),
+            computedAt: interval > 0 ? Date(timeIntervalSince1970: interval) : nil
         )
-    }
-
-    /// Moment du calcul des valeurs en cache (`nil` avant le premier) : les heures de
-    /// la semaine qu'il contient ne valent que pour la semaine de ce calcul.
-    func cachedSummaryDate() -> Date? {
-        let interval = UserDefaults.standard.double(forKey: "cached_summary_date")
-        return interval > 0 ? Date(timeIntervalSince1970: interval) : nil
     }
     
     /// Retire et renvoie la prochaine commande Siri en attente, s'il y en a une.

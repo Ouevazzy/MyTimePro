@@ -100,6 +100,7 @@
 				HoursFormatter.swift,
 				SharedKeys.swift,
 				TimerIntents.swift,
+				WatchWeeklySummary.swift,
 				WorkWeek.swift,
 			);
 			target = 172C0F4E2D0A22830006B730 /* WorkTimer */;
@@ -108,6 +109,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				HoursFormatter.swift,
+				WatchWeeklySummary.swift,
 				WorkWeek.swift,
 			);
 			target = A30000000000000000000007 /* WorkTimerWatch */;

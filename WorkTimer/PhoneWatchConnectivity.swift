@@ -28,9 +28,11 @@ enum WatchKeys {
 
     // Résumé poussé vers la montre
     static let overtimeSeconds = "overtimeSeconds"
-    static let weeklyHours = "weeklyHours"
+    // Clés du résumé de la semaine : définies dans WatchWeeklySummary, partagé avec la montre.
+    static let weeklyHours = WatchWeeklySummary.Keys.weeklyHours
     /// Moment du calcul du résumé : « cette semaine » ne vaut que pour sa semaine.
-    static let summaryDate = "summaryDate"
+    static let summaryDate = WatchWeeklySummary.Keys.summaryDate
+    static let sentAt = WatchWeeklySummary.Keys.sentAt
     static let vacationBalance = "vacationBalance"
     static let timerActive = "timerActive"
     static let timerStart = "timerStart"
@@ -99,9 +101,26 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         let session = WCSession.default
         guard session.activationState == .activated else { return }
 
-        let snapshot = SiriShortcutsHelper.shared.cachedSummarySnapshot()
-        let timer = TimerManager.shared
+        let payload = Self.summaryPayload(
+            snapshot: SiriShortcutsHelper.shared.cachedSummarySnapshot(),
+            timer: TimerManager.shared,
+            settings: UserSettings.shared,
+            lastTimerCommandID: UserDefaults.standard.string(forKey: "watch.lastTimerCommandID")
+        )
+        try? session.updateApplicationContext(payload)
+    }
 
+    /// Contexte envoyé à la montre : résumé en cache, état du chrono et réglages utiles.
+    /// Sans effet de bord, pour être testé sans session WatchConnectivity.
+    @MainActor
+    static func summaryPayload(
+        snapshot: SiriSummarySnapshot,
+        timer: TimerManager,
+        settings: UserSettings,
+        lastTimerCommandID: String?,
+        currencyCode: String = Locale.current.currency?.identifier ?? "EUR",
+        now: Date = Date()
+    ) -> [String: Any] {
         var payload: [String: Any] = [
             WatchKeys.overtimeSeconds: snapshot.overtimeSeconds,
             WatchKeys.weeklyHours: snapshot.weeklyHours,
@@ -109,24 +128,23 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
             WatchKeys.timerActive: timer.isActive,
             WatchKeys.timerPaused: timer.state == .paused,
             WatchKeys.timerPausedAccumulated: timer.pausedAccumulated,
-            WatchKeys.useDecimalHours: UserSettings.shared.useDecimalHours,
-            WatchKeys.hourlyRate: UserSettings.shared.hourlyRate(for: Date()),
-            WatchKeys.currencyCode: Locale.current.currency?.identifier ?? "EUR"
+            WatchKeys.useDecimalHours: settings.useDecimalHours,
+            WatchKeys.hourlyRate: settings.hourlyRate(for: now),
+            WatchKeys.currencyCode: currencyCode
         ]
-        payload.merge(Self.lastTimesContext(from: UserSettings.shared)) { _, new in new }
+        payload.merge(lastTimesContext(from: settings)) { _, new in new }
         payload[WatchKeys.timerStart] = timer.startDate?.timeIntervalSince1970 ?? 0
         payload[WatchKeys.timerPauseStartedAt] = timer.pauseStartedAt?.timeIntervalSince1970 ?? 0
         // Rend chaque contexte unique : si un arrêt est refusé, la montre doit
         // recevoir l'état inchangé pour annuler son affichage optimiste.
-        payload["sentAt"] = Date().timeIntervalSince1970
+        payload[WatchKeys.sentAt] = now.timeIntervalSince1970
         // Le cache peut dater de la semaine passée (app réveillée en arrière-plan le lundi) :
         // la montre se fie à la date du calcul, pas à celle de l'envoi.
-        if let summaryDate = SiriShortcutsHelper.shared.cachedSummaryDate() {
-            payload[WatchKeys.summaryDate] = summaryDate.timeIntervalSince1970
+        if let computedAt = snapshot.computedAt {
+            payload[WatchKeys.summaryDate] = computedAt.timeIntervalSince1970
         }
-
-        payload["lastTimerCommandID"] = UserDefaults.standard.string(forKey: "watch.lastTimerCommandID")
-        try? session.updateApplicationContext(payload)
+        payload["lastTimerCommandID"] = lastTimerCommandID
+        return payload
     }
 
     /// Dernières heures saisies (début, fin, pause) pour pré-remplir l'ajout d'une

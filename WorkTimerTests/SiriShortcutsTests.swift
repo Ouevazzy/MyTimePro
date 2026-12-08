@@ -365,6 +365,7 @@ struct SiriShortcutsTests {
         UserDefaults.standard.removeObject(forKey: "cached_overtime_seconds")
         UserDefaults.standard.removeObject(forKey: "cached_vacation_balance")
         UserDefaults.standard.removeObject(forKey: "cached_weekly_hours")
+        UserDefaults.standard.removeObject(forKey: "cached_summary_date")
     }
 
     private func makeContainer() throws -> ModelContainer {

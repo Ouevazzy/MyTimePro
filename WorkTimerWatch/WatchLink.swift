@@ -24,9 +24,10 @@ enum WatchKeys {
     static let precedingCommands = "preceding"
 
     static let overtimeSeconds = "overtimeSeconds"
-    static let weeklyHours = "weeklyHours"
+    // Clés du résumé de la semaine : définies dans WatchWeeklySummary, partagé avec l'iPhone.
+    static let weeklyHours = WatchWeeklySummary.Keys.weeklyHours
     /// Moment du calcul du résumé : « cette semaine » ne vaut que pour sa semaine.
-    static let summaryDate = "summaryDate"
+    static let summaryDate = WatchWeeklySummary.Keys.summaryDate
     static let vacationBalance = "vacationBalance"
     static let timerActive = "timerActive"
     static let timerStart = "timerStart"
@@ -312,10 +313,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private func apply(_ context: [String: Any]) {
         Task { @MainActor in
             if let v = context[WatchKeys.overtimeSeconds] as? Int { overtimeSeconds = v }
-            if let v = context[WatchKeys.weeklyHours] as? Double {
-                weeklyHours = v
-                let computedAt = context[WatchKeys.summaryDate] as? Double ?? context["sentAt"] as? Double
-                summaryDate = computedAt.map(Date.init(timeIntervalSince1970:))
+            // Heures et date du calcul vont ensemble (règle testée dans WatchWeeklySummary).
+            if let summary = WatchWeeklySummary(context: context) {
+                weeklyHours = summary.hours
+                summaryDate = summary.computedAt
             }
             if let v = context[WatchKeys.vacationBalance] as? Double { vacationBalance = v }
             if let v = context[WatchKeys.useDecimalHours] as? Bool { useDecimalHours = v }

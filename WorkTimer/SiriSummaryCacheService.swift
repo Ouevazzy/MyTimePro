@@ -7,6 +7,9 @@ struct SiriSummarySnapshot: Equatable {
     let overtimeSeconds: Int
     let vacationBalance: Double
     let weeklyHours: Double
+    /// Moment pour lequel le résumé a été calculé (`now` du service) : `weeklyHours`
+    /// ne vaut que pour la semaine de cette date. `nil` s'il est inconnu (ancien cache).
+    var computedAt: Date? = nil
 }
 
 @MainActor
@@ -88,7 +91,8 @@ struct SiriSummaryCacheService {
         return SiriSummarySnapshot(
             overtimeSeconds: overtimeBalance,
             vacationBalance: vacationBalance,
-            weeklyHours: weekStats.totalHours
+            weeklyHours: weekStats.totalHours,
+            computedAt: now
         )
     }
 
