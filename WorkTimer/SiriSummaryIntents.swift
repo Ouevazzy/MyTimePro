@@ -30,11 +30,11 @@ struct GetOvertimeIntent: AppIntent {
         let formatted = WorkTimeCalculations.formattedSecondsRounded(abs(overtimeSeconds))
         let spoken = WorkTimeCalculations.spokenSeconds(abs(overtimeSeconds))
 
-        // Chaque phrase suit l'arrondi de la durée qu'elle contient : la carte
-        // affiche la valeur du réglage (centièmes d'heure en décimal), la voix dit
-        // toujours des heures et des minutes.
+        // Les deux phrases prennent le sens de l'arrondi affiché par l'app (centièmes
+        // d'heure en décimal, minutes sinon), pour ne jamais se contredire : la voix
+        // dit des heures et des minutes, la carte la valeur du réglage.
         return .result(dialog: IntentDialog(
-            full: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: spoken, useDecimalHours: false))",
+            full: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: spoken, useDecimalHours: useDecimalHours))",
             supporting: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: formatted, useDecimalHours: useDecimalHours))"
         ))
     }

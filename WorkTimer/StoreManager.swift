@@ -56,6 +56,10 @@ final class StoreManager {
         defaults.object(forKey: lastKnownProKey) != nil
     }
 
+    private static let isTestProcess =
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || ProcessInfo.processInfo.arguments.contains("UI_TESTING")
+
     static func rememberProStatus(_ isPro: Bool, in defaults: UserDefaults = .standard) {
         defaults.set(isPro, forKey: lastKnownProKey)
     }
@@ -171,7 +175,9 @@ final class StoreManager {
                 }
             }
         }
-        Self.rememberProStatus(hasPro)
+        // Pendant les tests, les achats StoreKit fictifs ne doivent pas laisser un
+        // statut Pro en cache aux processus suivants du simulateur.
+        if !Self.isTestProcess { Self.rememberProStatus(hasPro) }
         activeProductID = foundID
         if isPro != hasPro {
             isPro = hasPro

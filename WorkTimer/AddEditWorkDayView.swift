@@ -200,6 +200,8 @@ struct WorkDayFormDraft {
     ///   égale au début y reste aussi (0 h, formulaire invalide), comme sur la montre.
     /// - Début repoussé après la fin d'une plage du même jour : la fin suit, une heure
     ///   plus tard (et passe au lendemain si cette heure dépasse minuit).
+    /// - Début d'une nuit déplacé : elle reste une nuit tant que la fin précède le début.
+    /// Les comparaisons se font à la minute, comme les sélecteurs d'heure.
     /// Les heures renvoyées sont sur le jour du début.
     static func timesAfterEditing(
         _ edited: EditedTime,
@@ -210,18 +212,32 @@ struct WorkDayFormDraft {
     ) -> (start: Date, end: Date, allowsOvernight: Bool) {
         let day = calendar.startOfDay(for: start)
         let sameDayEnd = time(end, on: day, calendar: calendar) ?? end
+        // À la minute, comme les sélecteurs : des secondes héritées du chrono ne
+        // doivent pas faire d'une fin « égale » au début une journée de 24 h.
+        let startMinute = minuteOfDay(start, calendar: calendar)
+        let endMinute = minuteOfDay(sameDayEnd, calendar: calendar)
 
         switch edited {
         case .end:
             // Comparaison stricte : une fin égale au début ne fait pas une journée de 24 h.
-            return (start, sameDayEnd, sameDayEnd < start)
+            return (start, sameDayEnd, endMinute < startMinute)
         case .start:
-            guard !allowsOvernight, start > sameDayEnd else {
-                return (start, sameDayEnd, allowsOvernight)
+            if allowsOvernight {
+                // Nuit : elle le reste tant que la fin précède le début. Un début placé
+                // sur l'heure de fin (0 h) ou avant elle ramène la plage sur un seul jour.
+                return (start, sameDayEnd, endMinute < startMinute)
+            }
+            guard startMinute > endMinute else {
+                return (start, sameDayEnd, false)
             }
             let shiftedEnd = time(start.addingTimeInterval(3600), on: day, calendar: calendar) ?? sameDayEnd
             return (start, shiftedEnd, crossesMidnight(start: start, end: shiftedEnd, calendar: calendar))
         }
+    }
+
+    private static func minuteOfDay(_ date: Date, calendar: Calendar) -> Int {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
     /// Nuit permise à l'ouverture du formulaire : la fin enregistrée tombe un autre jour

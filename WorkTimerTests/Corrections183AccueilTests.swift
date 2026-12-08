@@ -68,6 +68,24 @@ struct Corrections183AccueilTests {
         #expect(december.totalBonus == 50)
     }
 
+    @Test("Statistiques : une journée de travail future ne compte ni comme jour travaillé ni dans les gains, sa prime oui")
+    func statsFutureWorkDayKeepsOnlyBonus() throws {
+        StatsCache.shared.invalidateYear(year)
+        defer { StatsCache.shared.invalidateYear(year) }
+        let now = try date(year, 12, 8, hour: 12)
+        let past = WorkDay(date: try date(year, 12, 1), totalHours: 8, overtimeSeconds: 0)
+        let future = WorkDay(date: try date(year, 12, 20), totalHours: 8, overtimeSeconds: 0, bonusAmount: 30)
+
+        let stats = StatsCalculationService.stats(for: year, now: now) { start, end in
+            [past, future].filter { $0.date >= start && $0.date < end }
+        }
+
+        #expect(stats.year.workDays == 1)
+        #expect(stats.year.totalHours == 8)
+        #expect(stats.year.totalBonus == 30)
+        #expect(abs(stats.year.grossEarnings - (past.grossEarnings + 30)) < 0.001)
+    }
+
     @Test("Statistiques : une année future montre ses entrées prévues")
     func statsFutureYearShowsPlannedEntries() throws {
         StatsCache.shared.invalidateYear(year + 1)
@@ -179,9 +197,8 @@ struct Corrections183AccueilTests {
     func homePeriodFridayToMonday() throws {
         let friday = try date(year, 12, 12, hour: 18)
         let monday = try date(year, 12, 15, hour: 8)
-        let shown = HomeTabView.currentPeriod(now: friday, calendar: calendar)
-
-        let refreshed = HomeTabView.refreshedPeriod(shown, lastRefresh: friday, now: monday, calendar: calendar)
+        let refreshed = HomeTabView.currentPeriod(now: monday, calendar: calendar)
+        #expect(HomeTabView.currentPeriod(now: friday, calendar: calendar).week == friday)
 
         #expect(refreshed.year == year)
         #expect(refreshed.month == 12)
@@ -196,26 +213,12 @@ struct Corrections183AccueilTests {
     func homePeriodNewYear() throws {
         let newYearsEve = try date(year, 12, 31, hour: 22)
         let newYear = try date(year + 1, 1, 1, hour: 9)
-        let shown = HomeTabView.currentPeriod(now: newYearsEve, calendar: calendar)
-
-        let refreshed = HomeTabView.refreshedPeriod(shown, lastRefresh: newYearsEve, now: newYear, calendar: calendar)
+        #expect(HomeTabView.currentPeriod(now: newYearsEve, calendar: calendar).year == year)
+        let refreshed = HomeTabView.currentPeriod(now: newYear, calendar: calendar)
 
         #expect(refreshed.year == year + 1)
         #expect(refreshed.month == 1)
         #expect(refreshed.week == newYear)
-    }
-
-    @Test("accueil : une période choisie par l'utilisateur est gardée")
-    func homePeriodKeepsNavigatedPeriod() throws {
-        let friday = try date(year, 12, 12, hour: 18)
-        let monday = try date(year, 12, 15, hour: 8)
-        let october: HomeTabView.DisplayedPeriod = (year: year, month: 10, week: try date(year, 10, 14))
-
-        let refreshed = HomeTabView.refreshedPeriod(october, lastRefresh: friday, now: monday, calendar: calendar)
-
-        #expect(refreshed.year == october.year)
-        #expect(refreshed.month == october.month)
-        #expect(refreshed.week == october.week)
     }
 
     // MARK: - Cohérence

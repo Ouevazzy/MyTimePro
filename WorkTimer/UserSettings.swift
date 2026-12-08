@@ -428,6 +428,10 @@ final class UserSettings {
 
     // MARK: - Date d'engagement jamais réglée
 
+    private static let isTestProcess =
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || ProcessInfo.processInfo.arguments.contains("UI_TESTING")
+
     /// Année du 1er janvier enregistré comme date d'engagement quand l'utilisateur
     /// ne l'a jamais réglée.
     ///
@@ -453,7 +457,10 @@ final class UserSettings {
         let calendar = Calendar.current
         let year = Self.seedVacationStartYear(latestEntryBeforeCurrentYear: latestEntryBeforeCurrentYear,
                                               now: now, calendar: calendar)
-        guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) else { return }
+        // Midi plutôt que minuit : la date est stockée comme un instant absolu, et
+        // l'année est relue dans le fuseau de chaque appareil. À midi, un appareil
+        // réglé jusqu'à 11 h plus à l'ouest ou à l'est lit toujours la même année.
+        guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1, hour: 12)) else { return }
         // Le didSet écrit la valeur dans iCloud.
         vacationStartDate = start
     }
@@ -463,6 +470,9 @@ final class UserSettings {
     /// au prochain lancement.
     func seedVacationStartDateIfMissing(using context: ModelContext, now: Date = Date()) {
         guard iCloudStore?.object(forKey: Keys.vacationStartDate) == nil else { return }
+        // Pendant les tests, la base est vide et en mémoire : ne rien écrire dans le
+        // vrai stockage iCloud du simulateur, partagé avec l'app publiée.
+        if self === UserSettings.shared && Self.isTestProcess { return }
         do {
             let latest = try Self.latestEntryDate(beforeYearOf: now, in: context)
             seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: latest, now: now)

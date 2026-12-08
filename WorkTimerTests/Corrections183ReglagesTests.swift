@@ -132,6 +132,19 @@ struct Corrections183ReglagesTests {
         #expect(later.vacationStartDate == first.vacationStartDate)
     }
 
+    @Test("Date enregistrée : la même année relue dans un autre fuseau")
+    func seededStartDateSurvivesTimeZones() throws {
+        let store = MemoryKeyValueStore()
+        let settings = UserSettings(store: store, now: try date(2026, 12, 8))
+        settings.seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: try date(2025, 6, 1),
+                                                now: try date(2026, 12, 8))
+        for identifier in ["Europe/Zurich", "Europe/London", "America/New_York", "Asia/Tokyo"] {
+            var other = Calendar(identifier: .gregorian)
+            other.timeZone = try #require(TimeZone(identifier: identifier))
+            #expect(other.component(.year, from: settings.vacationStartDate) == 2026, "\(identifier)")
+        }
+    }
+
     @Test("Une date d'engagement déjà enregistrée n'est pas remplacée")
     func existingStartDateIsKept() throws {
         let store = MemoryKeyValueStore()

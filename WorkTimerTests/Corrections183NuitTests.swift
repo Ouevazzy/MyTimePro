@@ -246,4 +246,25 @@ struct Corrections183NuitTests {
         #expect(existing.endTime == time(6, on: nextDay))
         #expect(existing.totalHours == 7)
     }
+
+    @Test("Début d'une nuit placé sur la fin ou avant elle : retour sur un seul jour")
+    func startMovedOntoNightEnd() {
+        let night = FormTimes(start: time(22), end: time(6), allowsOvernight: true)
+
+        let onEnd = edit(.start, to: time(6), in: night)
+        #expect(!onEnd.allowsOvernight)
+        #expect(!draft(onEnd).isValid)
+
+        let beforeEnd = edit(.start, to: time(5), in: night)
+        #expect(!beforeEnd.allowsOvernight)
+        #expect(draft(beforeEnd).netWorkedSeconds == 3600)
+    }
+
+    @Test("Secondes héritées du chrono : une fin affichée égale au début reste 0 h")
+    func secondsAreIgnored() {
+        let start = calendar.date(bySettingHour: 8, minute: 0, second: 42, of: day)!
+        let end = calendar.date(bySettingHour: 8, minute: 0, second: 10, of: day)!
+        let form = edit(.end, to: end, in: FormTimes(start: start, end: time(17), allowsOvernight: false))
+        #expect(!form.allowsOvernight)
+    }
 }

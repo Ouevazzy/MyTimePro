@@ -19,7 +19,8 @@ enum WidgetSnapshotService {
         defaults.set(snapshot.weeklyHours, forKey: Keys.weeklyHours)
         defaults.set(snapshot.overtimeSeconds, forKey: Keys.overtimeSeconds)
         defaults.set(snapshot.vacationBalance, forKey: Keys.vacationBalance)
-        defaults.set(Date().timeIntervalSince1970, forKey: Keys.updatedAt)
+        // Date du calcul, comme pour la montre : le widget juge la fraîcheur sur les données.
+        defaults.set((snapshot.computedAt ?? Date()).timeIntervalSince1970, forKey: Keys.updatedAt)
         defaults.set(UserSettings.shared.useDecimalHours, forKey: Keys.useDecimalHours)
 
         WidgetCenter.shared.reloadAllTimelines()

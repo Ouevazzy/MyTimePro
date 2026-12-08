@@ -66,12 +66,15 @@ private struct StatsAccumulator {
     var totalBonus = 0.0
 
     /// `countsBalance` : faux pour une entrée postérieure à aujourd'hui dans l'année
-    /// en cours. Elle compte dans les jours (vacances, maladie…), les primes et les
-    /// gains, pas encore dans les heures ni dans la variation du solde.
+    /// en cours. Elle compte dans les jours d'absence prévus (vacances, maladie…) et
+    /// dans les primes, mais pas encore dans les jours travaillés, les heures, la
+    /// variation du solde ni les gains tirés de ces heures.
     mutating func add(_ day: WorkDay, countsBalance: Bool = true) {
         switch day.type {
         case .work:
-            workDates.insert(Calendar.current.startOfDay(for: day.date))
+            if countsBalance {
+                workDates.insert(Calendar.current.startOfDay(for: day.date))
+            }
         case .vacation:
             vacationDays += 1.0
         case .halfDayVacation:
@@ -85,8 +88,11 @@ private struct StatsAccumulator {
         if countsBalance {
             totalHours += day.totalHours
             overtimeSeconds += day.overtimeSeconds
+            grossEarnings += day.grossEarnings
+        } else {
+            // Gains = heures × taux + prime : sans les heures, seule la prime compte.
+            grossEarnings += day.bonusAmount
         }
-        grossEarnings += day.grossEarnings
         totalBonus += day.bonusAmount
     }
 

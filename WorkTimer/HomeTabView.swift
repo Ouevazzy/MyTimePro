@@ -22,7 +22,6 @@ struct HomeTabView: View {
     @State private var selectedMonth: Int
     @State private var selectedWeek: Date
     /// Moment où la période affichée a été recalée sur aujourd'hui pour la dernière fois.
-    @State private var lastPeriodRefresh: Date
     @State private var animateCards = false
     @AppStorage("entryCheck.showOnHome") private var showEntryCheck = true
     @State private var entryCheckCount = 0
@@ -49,7 +48,6 @@ struct HomeTabView: View {
         _selectedYear = State(initialValue: period.year)
         _selectedMonth = State(initialValue: period.month)
         _selectedWeek = State(initialValue: period.week)
-        _lastPeriodRefresh = State(initialValue: currentDate)
     }
 
     // MARK: - Body
@@ -332,41 +330,18 @@ struct HomeTabView: View {
         (calendar.component(.year, from: now), calendar.component(.month, from: now), now)
     }
 
-    /// Période à afficher au retour au premier plan, à minuit ou au rafraîchissement.
-    /// Si la période affichée était celle d'aujourd'hui lors du dernier recalage
-    /// (`lastRefresh`), elle suit le jour : une app restée en mémoire du vendredi au
-    /// lundi passe à la nouvelle semaine, et au Nouvel An à la nouvelle année. Si
-    /// l'utilisateur s'est placé sur une autre période, elle est gardée.
-    static func refreshedPeriod(
-        _ period: DisplayedPeriod,
-        lastRefresh: Date,
-        now: Date,
-        calendar: Calendar = .current
-    ) -> DisplayedPeriod {
-        let previous = currentPeriod(now: lastRefresh, calendar: calendar)
-        let workWeek = Calendar.workWeek
-        let followedToday = period.year == previous.year
-            && period.month == previous.month
-            && workWeek.dateInterval(of: .weekOfYear, for: period.week)?.start
-                == workWeek.dateInterval(of: .weekOfYear, for: previous.week)?.start
-        return followedToday ? currentPeriod(now: now, calendar: calendar) : period
-    }
-
+    /// L'accueil n'a pas de navigation entre périodes : il suit toujours le jour.
+    /// Une app restée en mémoire du vendredi au lundi passe à la nouvelle semaine,
+    /// et au Nouvel An à la nouvelle année.
     private func updateCurrentPeriod() {
-        let now = Date()
-        let period = Self.refreshedPeriod(
-            (selectedYear, selectedMonth, selectedWeek),
-            lastRefresh: lastPeriodRefresh,
-            now: now
-        )
+        let period = Self.currentPeriod(now: Date())
         selectedYear = period.year
         selectedMonth = period.month
         selectedWeek = period.week
-        lastPeriodRefresh = now
     }
 
     /// Retour au premier plan ou changement de jour : la période affichée est recalée
-    /// sur aujourd'hui (voir `refreshedPeriod`) puis relue, la période comptée
+    /// sur aujourd'hui (voir `updateCurrentPeriod`) puis relue, la période comptée
     /// s'arrêtant à aujourd'hui.
     private func refreshCurrentPeriod() {
         updateCurrentPeriod()
