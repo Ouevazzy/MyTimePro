@@ -1,6 +1,14 @@
-# WorkTimer 1.8.1 (build 64)
+# WorkTimer 1.8.1 (build 65)
 
-Corrections de l'audit du 6 décembre 2026 (PR #4, #5 et #6).
+Corrections de l'audit du 6 décembre 2026 (PR #4, #5 et #6), plus des retouches d'affichage.
+
+Le build 64 a été retiré de la vérification le 8 décembre et remplacé par le build 65. Celui-ci ajoute :
+- les boutons ‹ › ronds de 44 pt ;
+- les jours des rappels lisibles sans autorisation ;
+- aux grandes tailles de texte, les totaux de Journées en colonne et les jours des rappels en 4 + 3 ;
+- des tests d'interface plus rapides.
+
+Notes App Store inchangées : la ligne « Corrections des calculs et de l'affichage » couvre ces retouches.
 
 ## Notes de version
 
@@ -44,6 +52,8 @@ La 1.8.0 était déjà publiée : notes propres à la 1.8.1, saisies telles quel
 
 ## Vérifications faites
 
-- 3570 tests unitaires réussis, 39/39 tests d'interface (contenu identique à `feature/audit-lot3`).
+- Build 64 : 3570 tests unitaires réussis, 39/39 tests d'interface (contenu identique à `feature/audit-lot3`).
+- Build 65 : tous les tests unitaires réussis (462 selon le décompte de `scripts/tests.sh`) et 37/39 tests d'interface (2 mesures de performance ignorées par défaut).
+- Affichage vérifié sur iPhone 18 Pro aux tailles de texte normale, xLarge, AX1, AX2, AX3 et AX5. Les écrans de 390 à 393 pt et de 375 pt n'ont pas été vus sur simulateur : la disposition y est vérifiée par `ReminderDaysLayoutTests`.
 - Non couvert par les tests : synchronisation iCloud réelle (CloudKit coupé en Debug), montre et widget
   sur appareil, commandes Siri à la voix.
