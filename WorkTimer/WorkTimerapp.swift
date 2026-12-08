@@ -111,6 +111,13 @@ struct WorkTimerApp: App {
         isStoreUnavailable = storeUnavailable
         // Sans base réelle, montre, intentions et rappels se replient comme sans conteneur.
         AppModelContainer.shared = storeUnavailable ? nil : container
+        if !storeUnavailable {
+            // Date d'engagement jamais réglée : enregistrée une fois, d'après les
+            // journées déjà saisies (voir UserSettings.seedVacationStartYear). Ici,
+            // pour passer aussi par les lancements en arrière-plan ; l'accès à
+            // UserSettings.shared crée le singleton, donc loadFromiCloud a déjà lu iCloud.
+            UserSettings.shared.seedVacationStartDateIfMissing(using: container.mainContext)
+        }
         if cloudRequested && !cloudEnabled && !storeUnavailable {
             ModernCloudService.shared.markLocalFallback()
         }

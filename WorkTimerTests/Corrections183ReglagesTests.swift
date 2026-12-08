@@ -2,9 +2,9 @@
 //  Corrections183ReglagesTests.swift
 //  WorkTimerTests
 //
-//  Corrections 1.8.3 des réglages : date d'engagement figée au premier lancement,
-//  premier réglage de l'horaire sans historique quand aucune journée n'existe avant,
-//  et changements reçus d'iCloud relus.
+//  Corrections 1.8.3 des réglages : date d'engagement enregistrée une fois d'après
+//  les journées saisies, premier réglage de l'horaire sans historique quand aucune
+//  journée n'existe avant, et changements reçus d'iCloud relus.
 //
 
 import Foundation
@@ -49,17 +49,87 @@ struct Corrections183ReglagesTests {
 
     // MARK: - Date d'engagement (constats 0, 5, 12)
 
-    @Test("Date d'engagement jamais réglée : elle reste en 2026 au lancement de 2027")
-    func defaultStartDateIsFrozen() throws {
-        let store = MemoryKeyValueStore()
-        let december = try date(2026, 12, 8)
-        let first = UserSettings(store: store, now: december)
-        #expect(year(first.vacationStartDate) == 2026)
-        #expect(store.values["vacationStartDate"] != nil)
+    private func makeContext() throws -> ModelContext {
+        let schema = Schema([WorkDay.self])
+        let container = try ModelContainer(for: schema, configurations: ModelConfiguration(
+            schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))
+        return ModelContext(container)
+    }
 
-        let nextYear = UserSettings(store: store, now: try date(2027, 1, 4))
-        #expect(year(nextYear.vacationStartDate) == 2026)
-        #expect(nextYear.vacationStartDate == first.vacationStartDate)
+    /// Année enregistrée au premier lancement de la 1.8.3 à `now`, avec `entries` dans la base.
+    private func seededYear(now: Date, entries: [Date]) throws -> Int {
+        let context = try makeContext()
+        for day in entries { context.insert(WorkDay(date: day, totalHours: 8)) }
+        try context.save()
+        let store = MemoryKeyValueStore()
+        let settings = UserSettings(store: store, now: now)
+        settings.seedVacationStartDateIfMissing(using: context, now: now)
+        let stored = try #require(store.values["vacationStartDate"] as? Double)
+        #expect(stored == settings.vacationStartDate.timeIntervalSince1970)
+        #expect(calendar.component(.month, from: settings.vacationStartDate) == 1)
+        #expect(calendar.component(.day, from: settings.vacationStartDate) == 1)
+        return year(settings.vacationStartDate)
+    }
+
+    @Test("Le lancement n'enregistre rien : 1er janvier de l'année en cours en mémoire")
+    func launchDoesNotSeed() throws {
+        let store = MemoryKeyValueStore()
+        let settings = UserSettings(store: store, now: try date(2027, 1, 5))
+        #expect(settings.vacationStartDate == (try date(2027, 1, 1)))
+        #expect(store.values["vacationStartDate"] == nil)
+    }
+
+    @Test("Décembre 2026, journées en 2025 et 2026 : 2026")
+    func seedDecember2026() throws {
+        let entries = [try date(2025, 3, 10), try date(2026, 11, 30)]
+        #expect(try seededYear(now: try date(2026, 12, 8), entries: entries) == 2026)
+    }
+
+    @Test("Premier lancement le 5 janvier 2027, journées en 2026 : 2026")
+    func seedEarlyJanuary2027() throws {
+        let entries = [try date(2026, 6, 1), try date(2026, 12, 22)]
+        #expect(try seededYear(now: try date(2027, 1, 5), entries: entries) == 2026)
+    }
+
+    @Test("Janvier 2028, journées en 2027 : 2027")
+    func seedJanuary2028() throws {
+        let entries = [try date(2026, 2, 2), try date(2027, 10, 4)]
+        #expect(try seededYear(now: try date(2028, 1, 10), entries: entries) == 2027)
+    }
+
+    @Test("Nouvelle installation en 2027 sans journée d'avant : 2027")
+    func seedFreshInstall2027() throws {
+        #expect(try seededYear(now: try date(2027, 3, 1), entries: []) == 2027)
+        // Une journée de l'année en cours ne compte pas.
+        #expect(try seededYear(now: try date(2027, 3, 1), entries: [try date(2027, 2, 1)]) == 2027)
+    }
+
+    @Test("Règle de l'année : au moins 2026, au plus l'année en cours")
+    func seedYearRule() throws {
+        #expect(UserSettings.seedVacationStartYear(latestEntryBeforeCurrentYear: try date(2024, 5, 1),
+                                                   now: try date(2026, 12, 8)) == 2026)
+        #expect(UserSettings.seedVacationStartYear(latestEntryBeforeCurrentYear: try date(2026, 5, 1),
+                                                   now: try date(2029, 2, 1)) == 2026)
+        #expect(UserSettings.seedVacationStartYear(latestEntryBeforeCurrentYear: nil,
+                                                   now: try date(2029, 2, 1)) == 2029)
+        // Horloge en retard sur les données : jamais au-delà de l'année en cours.
+        #expect(UserSettings.seedVacationStartYear(latestEntryBeforeCurrentYear: try date(2025, 5, 1),
+                                                   now: try date(2025, 6, 1)) == 2025)
+    }
+
+    @Test("Date enregistrée : elle reste en 2026 aux lancements suivants")
+    func seededStartDateIsFrozen() throws {
+        let store = MemoryKeyValueStore()
+        let first = UserSettings(store: store, now: try date(2027, 1, 5))
+        first.seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: try date(2026, 12, 22),
+                                             now: try date(2027, 1, 5))
+        #expect(year(first.vacationStartDate) == 2026)
+
+        let later = UserSettings(store: store, now: try date(2028, 1, 4))
+        #expect(later.vacationStartDate == first.vacationStartDate)
+        later.seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: try date(2027, 12, 1),
+                                             now: try date(2028, 1, 4))
+        #expect(later.vacationStartDate == first.vacationStartDate)
     }
 
     @Test("Une date d'engagement déjà enregistrée n'est pas remplacée")
@@ -69,14 +139,39 @@ struct Corrections183ReglagesTests {
         store.values["vacationStartDate"] = hired.timeIntervalSince1970
         let settings = UserSettings(store: store, now: try date(2027, 1, 4))
         #expect(settings.vacationStartDate == hired)
+
+        let context = try makeContext()
+        context.insert(WorkDay(date: try date(2026, 12, 22), totalHours: 8))
+        try context.save()
+        settings.seedVacationStartDateIfMissing(using: context, now: try date(2027, 1, 4))
+        settings.seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: nil, now: try date(2027, 1, 4))
+        #expect(settings.vacationStartDate == hired)
         #expect(store.values["vacationStartDate"] as? Double == hired.timeIntervalSince1970)
+    }
+
+    @Test("Dernière journée d'avant l'année : tout type, supprimées et année en cours ignorées")
+    func latestEntryBeforeCurrentYear() throws {
+        let context = try makeContext()
+        let now = try date(2027, 1, 5)
+        #expect(try UserSettings.latestEntryDate(beforeYearOf: now, in: context) == nil)
+
+        context.insert(WorkDay(date: try date(2026, 3, 2), totalHours: 8))
+        context.insert(WorkDay(date: try date(2026, 12, 23), type: .vacation))
+        context.insert(WorkDay(date: try date(2027, 1, 4), totalHours: 8))
+        let deleted = WorkDay(date: try date(2026, 12, 30), totalHours: 8)
+        deleted.isDeleted = true
+        context.insert(deleted)
+        try context.save()
+        #expect(try UserSettings.latestEntryDate(beforeYearOf: now, in: context) == (try date(2026, 12, 23)))
     }
 
     @Test("La date d'engagement reçue d'iCloud après le lancement l'emporte")
     func remoteStartDateWins() async throws {
         let store = MemoryKeyValueStore()
         let settings = UserSettings(store: store, now: try date(2026, 12, 8))
+        settings.seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: nil, now: try date(2026, 12, 8))
         #expect(year(settings.vacationStartDate) == 2026)
+        #expect(store.values["vacationStartDate"] != nil)
 
         // Premier téléchargement d'iCloud sur un nouvel appareil : la valeur des
         // autres appareils remplace celle écrite au lancement.
@@ -125,6 +220,30 @@ struct Corrections183ReglagesTests {
         #expect(abs(settings.expectedDailyHours(for: tuesday) - 8.2) < 0.0001)
         #expect(settings.expectedDailyHours(for: wednesday) == 8)
         #expect(settings.latestContractStart == wednesday)
+    }
+
+    @Test("Historique existant : il est prolongé même sans journée locale avant la date d'effet")
+    func existingHistoryIsAlwaysExtended() throws {
+        let settings = UserSettings(store: nil)
+        let december1 = try date(2026, 12, 1)
+        let tuesday = try date(2026, 12, 8)
+        let wednesday = try date(2026, 12, 9)
+        settings.editContract(effective: tuesday, hasEntriesBefore: { _ in true }) {
+            settings.weeklyHours = 40
+        }
+        #expect(settings.latestContractStart == tuesday)
+
+        // Nouvel appareil : journées pas encore arrivées d'iCloud. L'historique
+        // existe déjà, donc la question n'est même pas posée.
+        var asked = false
+        settings.editContract(effective: wednesday, hasEntriesBefore: { _ in asked = true; return false }) {
+            settings.weeklyHours = 35
+        }
+        #expect(!asked)
+        #expect(settings.latestContractStart == wednesday)
+        #expect(abs(settings.expectedDailyHours(for: december1) - 8.2) < 0.0001)
+        #expect(settings.expectedDailyHours(for: tuesday) == 8)
+        #expect(settings.expectedDailyHours(for: wednesday) == 7)
     }
 
     @Test("Recherche d'une journée avant la date d'effet")

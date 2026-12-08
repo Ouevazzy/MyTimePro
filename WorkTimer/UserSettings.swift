@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 
 @Observable
 final class UserSettings {
@@ -59,9 +60,11 @@ final class UserSettings {
     }
 
     /// Modifie l'horaire ou le taux à partir de `date`. Les jours d'avant gardent
-    /// l'ancien contrat, sauf si aucune journée n'existe avant `date`
-    /// (`hasEntriesBefore`) : il n'y a alors rien à protéger, et le premier réglage
-    /// vaut aussi pour les journées saisies ensuite sur les jours passés.
+    /// l'ancien contrat. Seule exception, le tout premier réglage (aucun historique)
+    /// quand aucune journée n'existe avant `date` (`hasEntriesBefore`) : il n'y a
+    /// alors rien à protéger, et ce réglage vaut aussi pour les journées saisies
+    /// ensuite sur les jours passés. Un historique existant est toujours prolongé,
+    /// même si les journées ne sont pas encore arrivées d'iCloud sur cet appareil.
     func editContract(effective date: Date, hasEntriesBefore: (Date) -> Bool = { _ in true }, _ edit: () -> Void) {
         let key = dayKey(date)
         guard key >= (previousContracts.last?.endDay ?? 0) else { return }
@@ -72,7 +75,7 @@ final class UserSettings {
         let previous = PreviousContract(endDay: key, hours: hours(), rate: hourlyRate)
         edit()
         guard previous.hours != hours() || previous.rate != hourlyRate else { return }
-        guard hasEntriesBefore(date) else { return }
+        guard !previousContracts.isEmpty || hasEntriesBefore(date) else { return }
         if previousContracts.last?.endDay != key {
             previousContracts.append(previous)
             if let data = try? JSONEncoder().encode(previousContracts) {
@@ -275,8 +278,8 @@ final class UserSettings {
     private let defaultDailyHours: Double = 8.0
     private let defaultDailyHoursByWeekday: [Double] = [8.2, 8.2, 8.2, 8.2, 8.2, 0, 0]
     private let defaultVacationDays: Int = 25
-    /// 1er janvier de l'année du lancement. Enregistrée une fois dans iCloud si
-    /// la date d'engagement manque (voir loadFromiCloud), pour ne plus glisser.
+    /// 1er janvier de l'année du lancement : valeur en mémoire tant que la date
+    /// d'engagement n'est pas enregistrée (voir seedVacationStartDateIfMissing).
     private let defaultVacationStartDate: Date
     private let defaultInitialVacationDays: Double = 0.0
     private let defaultInitialOvertimeHours: Double = 0.0
@@ -363,14 +366,9 @@ final class UserSettings {
         if iCloudStore.object(forKey: Keys.vacationStartDate) != nil {
             let timeInterval = iCloudStore.double(forKey: Keys.vacationStartDate)
             self.vacationStartDate = Date(timeIntervalSince1970: timeInterval)
-        } else {
-            // Jamais réglée : la date par défaut (1er janvier de l'année en cours) est
-            // enregistrée une fois, sinon elle avancerait d'un an chaque 1er janvier et
-            // le solde de congés repartirait du solde initial. Une valeur d'iCloud
-            // arrivée plus tard l'emporte : avant le premier téléchargement, le système
-            // ignore cette écriture, puis iCloudStoreDidChangeExternally relit la clé.
-            iCloudStore.set(vacationStartDate.timeIntervalSince1970, forKey: Keys.vacationStartDate)
         }
+        // Jamais réglée : rien n'est écrit ici. L'année dépend des journées saisies,
+        // enregistrée par seedVacationStartDateIfMissing une fois la base ouverte.
         
         // Charger les jours de vacances initiaux
         if iCloudStore.object(forKey: Keys.initialVacationDays) != nil {
@@ -415,9 +413,75 @@ final class UserSettings {
             guard let self else { return }
             self.loadFromiCloud()
             self.updateDailyHours()
-            guard affectsOutputs, self === UserSettings.shared else { return }
-            MainActor.assumeIsolated { Self.refreshDependentOutputs() }
+            guard self === UserSettings.shared else { return }
+            MainActor.assumeIsolated {
+                // Avant le premier téléchargement d'iCloud, le système ignore nos
+                // écritures : si la date d'engagement manque encore, on l'enregistre
+                // à nouveau. Présente (valeur d'un autre appareil), elle l'emporte.
+                if let container = AppModelContainer.shared {
+                    self.seedVacationStartDateIfMissing(using: container.mainContext)
+                }
+                if affectsOutputs { Self.refreshDependentOutputs() }
+            }
         }
+    }
+
+    // MARK: - Date d'engagement jamais réglée
+
+    /// Année du 1er janvier enregistré comme date d'engagement quand l'utilisateur
+    /// ne l'a jamais réglée.
+    ///
+    /// Avant la 1.8.3, la date par défaut suivait l'année civile : une ancienne
+    /// version affichait donc, en dernier, l'année où l'utilisateur s'est servi de
+    /// l'app pour la dernière fois. La 1.8.3 sort en décembre 2026 : quiconque a
+    /// des données voyait au moins 2026. D'où la règle : s'il existe une journée
+    /// (de n'importe quel type) avant le 1er janvier de l'année en cours, l'année de
+    /// la plus récente, au moins 2026 et au plus l'année en cours ; sinon l'année
+    /// en cours (nouvelle installation).
+    static func seedVacationStartYear(latestEntryBeforeCurrentYear: Date?, now: Date,
+                                      calendar: Calendar = .current) -> Int {
+        let currentYear = calendar.component(.year, from: now)
+        guard let latest = latestEntryBeforeCurrentYear else { return currentYear }
+        return min(currentYear, max(2026, calendar.component(.year, from: latest)))
+    }
+
+    /// Enregistre une fois la date d'engagement (1er janvier, voir
+    /// seedVacationStartYear) si la clé manque dans iCloud. Ne fait rien si elle
+    /// existe : réglée par l'utilisateur ou déjà enregistrée par un appareil.
+    func seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: Date?, now: Date = Date()) {
+        guard iCloudStore?.object(forKey: Keys.vacationStartDate) == nil else { return }
+        let calendar = Calendar.current
+        let year = Self.seedVacationStartYear(latestEntryBeforeCurrentYear: latestEntryBeforeCurrentYear,
+                                              now: now, calendar: calendar)
+        guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)) else { return }
+        // Le didSet écrit la valeur dans iCloud.
+        vacationStartDate = start
+    }
+
+    /// Même chose, en cherchant la dernière journée d'avant l'année en cours dans
+    /// `context`. En cas d'erreur de lecture, rien n'est enregistré : nouvel essai
+    /// au prochain lancement.
+    func seedVacationStartDateIfMissing(using context: ModelContext, now: Date = Date()) {
+        guard iCloudStore?.object(forKey: Keys.vacationStartDate) == nil else { return }
+        do {
+            let latest = try Self.latestEntryDate(beforeYearOf: now, in: context)
+            seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: latest, now: now)
+        } catch {
+            AppLogger.error("Lecture des journées impossible pour la date d'engagement",
+                            category: AppLogger.data, error: error)
+        }
+    }
+
+    /// Date de la plus récente journée non supprimée (tout type) d'avant le
+    /// 1er janvier de l'année de `now`, ou nil s'il n'y en a pas.
+    static func latestEntryDate(beforeYearOf now: Date, in context: ModelContext,
+                                calendar: Calendar = .current) throws -> Date? {
+        guard let startOfYear = calendar.dateInterval(of: .year, for: now)?.start else { return nil }
+        var descriptor = FetchDescriptor<WorkDay>(
+            predicate: #Predicate { !$0.isDeleted && $0.date < startOfYear },
+            sortBy: [SortDescriptor(\.date, order: .reverse)])
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first?.date
     }
 
     /// Réglage changé sur un autre appareil (solde de départ, horaire, fériés,

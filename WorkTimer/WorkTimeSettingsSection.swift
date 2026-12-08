@@ -122,8 +122,10 @@ struct WorkTimeSettingsSection: View {
 
     // MARK: - Historique de l'horaire
 
-    /// Passé à `editContract` : sans journée avant la date d'effet, aucun ancien
-    /// horaire n'est conservé (le premier réglage vaut aussi pour les jours passés).
+    /// Passé à `editContract` : lors du tout premier réglage (aucun historique),
+    /// sans journée avant la date d'effet, aucun ancien horaire n'est conservé (ce
+    /// réglage vaut aussi pour les jours passés). Un historique existant est
+    /// toujours prolongé, sans consulter cette fonction.
     private func hasEntriesBefore(_ date: Date) -> Bool {
         Self.hasEntries(before: date, in: modelContext)
     }
