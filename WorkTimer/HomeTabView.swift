@@ -21,6 +21,8 @@ struct HomeTabView: View {
     @State private var selectedYear: Int
     @State private var selectedMonth: Int
     @State private var selectedWeek: Date
+    /// Moment où la période affichée a été recalée sur aujourd'hui pour la dernière fois.
+    @State private var lastPeriodRefresh: Date
     @State private var animateCards = false
     @AppStorage("entryCheck.showOnHome") private var showEntryCheck = true
     @State private var entryCheckCount = 0
@@ -43,10 +45,11 @@ struct HomeTabView: View {
     // MARK: - Initialization
     init() {
         let currentDate = Date()
-        let calendar = Calendar.current
-        _selectedYear = State(initialValue: calendar.component(.year, from: currentDate))
-        _selectedMonth = State(initialValue: calendar.component(.month, from: currentDate))
-        _selectedWeek = State(initialValue: currentDate)
+        let period = Self.currentPeriod(now: currentDate)
+        _selectedYear = State(initialValue: period.year)
+        _selectedMonth = State(initialValue: period.month)
+        _selectedWeek = State(initialValue: period.week)
+        _lastPeriodRefresh = State(initialValue: currentDate)
     }
 
     // MARK: - Body
@@ -285,12 +288,13 @@ struct HomeTabView: View {
 
     typealias PeriodWindow = (start: Date, end: Date)
 
-    /// Fenêtres [début, fin) des cartes pour la période affichée. L'année et le mois
-    /// s'arrêtent à aujourd'hui inclus (`OvertimeBalance.countedEnd`) : les entrées
-    /// futures ne comptent pas encore, comme dans Statistiques, Siri, le widget et la
-    /// montre. Années et mois passés : en entier. La semaine (ISO, du lundi, comme la
-    /// liste, le calendrier, la feuille d'heures et le widget) reste entière, comme
-    /// les heures de la semaine de Siri et du widget.
+    /// Fenêtres [début, fin) des cartes pour la période affichée. L'année, le mois et
+    /// la semaine (ISO, du lundi, comme la liste, le calendrier, la feuille d'heures et
+    /// le widget) s'arrêtent à aujourd'hui inclus (`OvertimeBalance.countedEnd`) : les
+    /// entrées futures, comme une récupération planifiée, ne comptent pas encore, comme
+    /// dans Statistiques, Siri, le widget et la montre. Les heures de la semaine de
+    /// Siri et du widget n'en changent pas (un jour futur n'a pas d'heures travaillées).
+    /// Périodes passées : en entier.
     static func periodWindows(
         year: Int,
         month: Int,
@@ -303,12 +307,15 @@ struct HomeTabView: View {
         let startOfMonth = calendar.date(from: DateComponents(year: year, month: month))!
         let endOfMonth = calendar.date(byAdding: DateComponents(month: 1), to: startOfMonth)!
         let countedEnd = OvertimeBalance.countedEnd(forYear: year, now: now, calendar: calendar) ?? endOfYear
+        // Fin d'aujourd'hui inclus : une semaine à cheval sur deux années n'est
+        // coupée qu'à aujourd'hui, pas au 31 décembre.
+        let endOfToday = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? countedEnd
         let weekInterval = Calendar.workWeek.dateInterval(of: .weekOfYear, for: week)
             ?? DateInterval(start: calendar.startOfDay(for: week), duration: 7 * 86_400)
 
         let yearWindow = (start: startOfYear, end: countedEnd)
         let monthWindow = (start: startOfMonth, end: min(endOfMonth, countedEnd))
-        let weekWindow = (start: weekInterval.start, end: weekInterval.end)
+        let weekWindow = (start: weekInterval.start, end: max(weekInterval.start, min(weekInterval.end, endOfToday)))
         let fetchWindow = (
             start: min(yearWindow.start, monthWindow.start, weekWindow.start),
             end: max(yearWindow.end, monthWindow.end, weekWindow.end)
@@ -318,18 +325,49 @@ struct HomeTabView: View {
 
     // MARK: - Helper Methods
 
-    private func updateCurrentPeriod() {
-        let currentDate = Date()
-        let calendar = Calendar.current
-        selectedYear = calendar.component(.year, from: currentDate)
-        selectedMonth = calendar.component(.month, from: currentDate)
-        selectedWeek = currentDate
+    typealias DisplayedPeriod = (year: Int, month: Int, week: Date)
+
+    /// Année, mois et semaine contenant `now`.
+    static func currentPeriod(now: Date, calendar: Calendar = .current) -> DisplayedPeriod {
+        (calendar.component(.year, from: now), calendar.component(.month, from: now), now)
     }
 
-    /// Retour au premier plan ou changement de jour : l'accueil montre toujours la
-    /// semaine, le mois et l'année en cours (il n'a pas de navigation entre périodes),
-    /// et la période comptée s'arrête à aujourd'hui. Sans cela, une app restée en
-    /// mémoire du vendredi au lundi garderait la semaine passée.
+    /// Période à afficher au retour au premier plan, à minuit ou au rafraîchissement.
+    /// Si la période affichée était celle d'aujourd'hui lors du dernier recalage
+    /// (`lastRefresh`), elle suit le jour : une app restée en mémoire du vendredi au
+    /// lundi passe à la nouvelle semaine, et au Nouvel An à la nouvelle année. Si
+    /// l'utilisateur s'est placé sur une autre période, elle est gardée.
+    static func refreshedPeriod(
+        _ period: DisplayedPeriod,
+        lastRefresh: Date,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> DisplayedPeriod {
+        let previous = currentPeriod(now: lastRefresh, calendar: calendar)
+        let workWeek = Calendar.workWeek
+        let followedToday = period.year == previous.year
+            && period.month == previous.month
+            && workWeek.dateInterval(of: .weekOfYear, for: period.week)?.start
+                == workWeek.dateInterval(of: .weekOfYear, for: previous.week)?.start
+        return followedToday ? currentPeriod(now: now, calendar: calendar) : period
+    }
+
+    private func updateCurrentPeriod() {
+        let now = Date()
+        let period = Self.refreshedPeriod(
+            (selectedYear, selectedMonth, selectedWeek),
+            lastRefresh: lastPeriodRefresh,
+            now: now
+        )
+        selectedYear = period.year
+        selectedMonth = period.month
+        selectedWeek = period.week
+        lastPeriodRefresh = now
+    }
+
+    /// Retour au premier plan ou changement de jour : la période affichée est recalée
+    /// sur aujourd'hui (voir `refreshedPeriod`) puis relue, la période comptée
+    /// s'arrêtant à aujourd'hui.
     private func refreshCurrentPeriod() {
         updateCurrentPeriod()
         loadStats()

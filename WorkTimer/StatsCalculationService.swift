@@ -65,7 +65,10 @@ private struct StatsAccumulator {
     var grossEarnings = 0.0
     var totalBonus = 0.0
 
-    mutating func add(_ day: WorkDay) {
+    /// `countsBalance` : faux pour une entrée postérieure à aujourd'hui dans l'année
+    /// en cours. Elle compte dans les jours (vacances, maladie…), les primes et les
+    /// gains, pas encore dans les heures ni dans la variation du solde.
+    mutating func add(_ day: WorkDay, countsBalance: Bool = true) {
         switch day.type {
         case .work:
             workDates.insert(Calendar.current.startOfDay(for: day.date))
@@ -79,8 +82,10 @@ private struct StatsAccumulator {
             break
         }
 
-        totalHours += day.totalHours
-        overtimeSeconds += day.overtimeSeconds
+        if countsBalance {
+            totalHours += day.totalHours
+            overtimeSeconds += day.overtimeSeconds
+        }
         grossEarnings += day.grossEarnings
         totalBonus += day.bonusAmount
     }
@@ -113,16 +118,19 @@ enum StatsCalculationService {
 
     /// Agrégation pure d'une année de `WorkDay` en stats annuelles + 12 mois.
     /// Les entrées supprimées sont ignorées. Aucun effet de bord.
-    static func aggregate(days: [WorkDay]) -> (year: YearStats, months: [MonthStats]) {
+    /// `balanceEnd` : les heures et la variation du solde ne comptent que les entrées
+    /// antérieures (`nil` : toutes) ; les autres chiffres comptent toutes les entrées.
+    static func aggregate(days: [WorkDay], balanceEnd: Date? = nil) -> (year: YearStats, months: [MonthStats]) {
         var yearlyAccumulator = StatsAccumulator()
         var monthlyAccumulators = Array(repeating: StatsAccumulator(), count: 12)
         let calendar = Calendar.current
 
         for day in days where !day.isDeleted {
-            yearlyAccumulator.add(day)
+            let countsBalance = balanceEnd.map { day.date < $0 } ?? true
+            yearlyAccumulator.add(day, countsBalance: countsBalance)
             let monthIndex = calendar.component(.month, from: day.date) - 1
             if monthlyAccumulators.indices.contains(monthIndex) {
-                monthlyAccumulators[monthIndex].add(day)
+                monthlyAccumulators[monthIndex].add(day, countsBalance: countsBalance)
             }
         }
 
@@ -133,25 +141,30 @@ enum StatsCalculationService {
         return (yearStats, months)
     }
 
-    /// Période comptée d'une année [début, fin) : toute l'année pour une année passée,
-    /// jusqu'à aujourd'hui inclus pour l'année en cours. Même règle que le solde de
-    /// l'accueil, de Siri, du widget et de la montre (`OvertimeBalance.countedEnd`) :
-    /// les entrées futures, comme une récupération planifiée, ne comptent pas encore.
-    /// `nil` pour une année future : rien n'y est encore compté.
-    static func countedInterval(
+    /// Période d'une année dans Statistiques : toute l'année [`start`, `end`) est lue.
+    /// Pour l'année en cours seulement, les heures et la variation du solde s'arrêtent
+    /// à aujourd'hui inclus (`balanceEnd` = `OvertimeBalance.countedEnd`), comme le
+    /// solde de l'accueil, Siri, le widget et la montre : une récupération planifiée
+    /// ne compte pas encore. Années passées et futures : `balanceEnd` = fin d'année,
+    /// toutes leurs entrées comptent (une année future montre ce qui y est prévu).
+    static func yearPeriod(
         forYear year: Int,
         now: Date = Date(),
         calendar: Calendar = .current
-    ) -> (start: Date, end: Date)? {
-        guard let start = calendar.date(from: DateComponents(year: year)),
-              let end = OvertimeBalance.countedEnd(forYear: year, now: now, calendar: calendar),
-              end > start else { return nil }
-        return (start, end)
+    ) -> (start: Date, end: Date, balanceEnd: Date) {
+        let start = calendar.date(from: DateComponents(year: year))!
+        let end = calendar.date(byAdding: .year, value: 1, to: start)!
+        guard calendar.component(.year, from: now) == year,
+              let countedEnd = OvertimeBalance.countedEnd(forYear: year, now: now, calendar: calendar) else {
+            return (start, end, end)
+        }
+        return (start, end, countedEnd)
     }
 
     /// Renvoie les stats de l'année : depuis le cache si disponible, sinon en
     /// agrégeant les jours fournis par `fetch` (qui injecte l'accès au stockage)
-    /// sur la période comptée (voir `countedInterval`), puis en mettant le résultat en cache.
+    /// sur l'année entière (heures et solde arrêtés selon `yearPeriod`), puis en
+    /// mettant le résultat en cache.
     @MainActor
     static func stats(
         for year: Int,
@@ -162,8 +175,8 @@ enum StatsCalculationService {
             return cached
         }
 
-        let days = countedInterval(forYear: year, now: now).map { fetch($0.start, $0.end) } ?? []
-        let result = aggregate(days: days)
+        let period = yearPeriod(forYear: year, now: now)
+        let result = aggregate(days: fetch(period.start, period.end), balanceEnd: period.balanceEnd)
         store(year: year, result: result)
         return result
     }

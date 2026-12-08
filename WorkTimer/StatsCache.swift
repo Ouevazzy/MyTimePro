@@ -20,9 +20,9 @@ final class StatsCache {
         let totalBonus: Double
         let timestamp: Date
         
-        var isValid: Bool {
-            // Le cache est valide pendant 5 minutes
-            Date().timeIntervalSince(timestamp) < 300
+        /// Le cache est valide pendant 5 minutes.
+        func isValid(at now: Date) -> Bool {
+            now.timeIntervalSince(timestamp) < 300
         }
     }
     
@@ -38,8 +38,8 @@ final class StatsCache {
         let totalBonus: Double
         let timestamp: Date
 
-        var isValid: Bool {
-            Date().timeIntervalSince(timestamp) < 300
+        func isValid(at now: Date) -> Bool {
+            now.timeIntervalSince(timestamp) < 300
         }
     }
     
@@ -51,11 +51,15 @@ final class StatsCache {
 
     private let maxEntriesPerCache = 20
 
+    /// Horloge des horodatages et de la validité. Remplaçable par les tests pour
+    /// vérifier la règle du jour (un résultat d'avant minuit n'est plus servi).
+    @ObservationIgnored var clock: () -> Date = { Date() }
+
     private init() {}
     
     // MARK: - Yearly Stats
     func getYearlyStats(for year: Int) -> YearlyStatsCache? {
-        guard let cached = yearlyCache[year], cached.isValid else {
+        guard let cached = yearlyCache[year], cached.isValid(at: clock()) else {
             return nil
         }
         return cached
@@ -80,9 +84,9 @@ final class StatsCache {
             overtimeSeconds: overtimeSeconds,
             grossEarnings: grossEarnings,
             totalBonus: totalBonus,
-            timestamp: Date()
+            timestamp: clock()
         )
-        lastUpdate = Date()
+        lastUpdate = clock()
 
         if yearlyCache.count > maxEntriesPerCache {
             let sortedKeys = yearlyCache.sorted { $0.value.timestamp < $1.value.timestamp }
@@ -95,7 +99,7 @@ final class StatsCache {
     // MARK: - Monthly Stats
     func getMonthlyStats(year: Int, month: Int) -> MonthlyStatsCache? {
         let key = "\(year)-\(month)"
-        guard let cached = monthlyCache[key], cached.isValid else {
+        guard let cached = monthlyCache[key], cached.isValid(at: clock()) else {
             return nil
         }
         return cached
@@ -123,9 +127,9 @@ final class StatsCache {
             overtimeSeconds: overtimeSeconds,
             grossEarnings: grossEarnings,
             totalBonus: totalBonus,
-            timestamp: Date()
+            timestamp: clock()
         )
-        lastUpdate = Date()
+        lastUpdate = clock()
 
         if monthlyCache.count > maxEntriesPerCache {
             let sortedKeys = monthlyCache.sorted { $0.value.timestamp < $1.value.timestamp }
@@ -151,14 +155,14 @@ final class StatsCache {
             let key = "\(year)-\(month)"
             monthlyCache.removeValue(forKey: key)
         }
-        lastUpdate = Date()
+        lastUpdate = clock()
     }
     
     func invalidateMonth(year: Int, month: Int) {
         let key = "\(year)-\(month)"
         monthlyCache.removeValue(forKey: key)
         yearlyCache.removeValue(forKey: year) // L'annuel doit aussi être recalculé
-        lastUpdate = Date()
+        lastUpdate = clock()
     }
     
     // MARK: - Statistics
