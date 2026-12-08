@@ -189,6 +189,49 @@ struct WorkDayFormDraft {
         return endOfRange <= startOfRange
     }
 
+    /// Heure du formulaire que l'on vient de toucher.
+    enum EditedTime {
+        case start, end
+    }
+
+    /// Heures du formulaire après un choix de l'utilisateur, sans interrupteur de nuit.
+    /// - Fin choisie avant (ou à) l'heure de début : elle tombe le lendemain (22 h – 6 h).
+    ///   Une fin choisie après le début ramène la plage sur le même jour.
+    /// - Début repoussé après la fin d'une plage du même jour : la fin suit, une heure
+    ///   plus tard (et passe au lendemain si cette heure dépasse minuit).
+    /// Les heures renvoyées sont sur le jour du début.
+    static func timesAfterEditing(
+        _ edited: EditedTime,
+        start: Date,
+        end: Date,
+        allowsOvernight: Bool,
+        calendar: Calendar = .current
+    ) -> (start: Date, end: Date, allowsOvernight: Bool) {
+        let day = calendar.startOfDay(for: start)
+        let sameDayEnd = time(end, on: day, calendar: calendar) ?? end
+
+        switch edited {
+        case .end:
+            return (start, sameDayEnd, crossesMidnight(start: start, end: sameDayEnd, calendar: calendar))
+        case .start:
+            guard !allowsOvernight, start > sameDayEnd else {
+                return (start, sameDayEnd, allowsOvernight)
+            }
+            let shiftedEnd = time(start.addingTimeInterval(3600), on: day, calendar: calendar) ?? sameDayEnd
+            return (start, shiftedEnd, crossesMidnight(start: start, end: shiftedEnd, calendar: calendar))
+        }
+    }
+
+    /// La fin enregistrée tombe le lendemain : nuit permise et fin pas après le début.
+    static func endsNextDay(
+        start: Date,
+        end: Date,
+        allowsOvernight: Bool,
+        calendar: Calendar = .current
+    ) -> Bool {
+        allowsOvernight && crossesMidnight(start: start, end: end, calendar: calendar)
+    }
+
     /// Pause proposée pour une plage : elle doit laisser du temps travaillé,
     /// sinon le formulaire s'ouvrirait déjà invalide.
     static func fittingBreak(
@@ -423,23 +466,11 @@ struct AddEditWorkDayView: View {
                 if selectedType == .work {
                     // Heures de travail avec animations
                     Group {
-                        DatePicker("workDay.startTime".localized, selection: $startTime, displayedComponents: .hourAndMinute)
-                            .onChange(of: startTime) { _, newValue in
-                                if !allowsOvernight && newValue > endTime {
-                                    withAnimation {
-                                        endTime = newValue.addingTimeInterval(3600)
-                                    }
-                                }
-                            }
+                        // Seuls les choix de l'utilisateur passent par ces liaisons :
+                        // les heures posées par le code ne déclenchent rien.
+                        DatePicker("workDay.startTime".localized, selection: timePickerSelection(.start), displayedComponents: .hourAndMinute)
 
-                        DatePicker("workDay.endTime".localized, selection: $endTime, displayedComponents: .hourAndMinute)
-                            .onChange(of: endTime) { _, newValue in
-                                if !allowsOvernight && newValue < startTime {
-                                    withAnimation {
-                                        startTime = newValue.addingTimeInterval(-3600)
-                                    }
-                                }
-                            }
+                        DatePicker("workDay.endTime".localized, selection: timePickerSelection(.end), displayedComponents: .hourAndMinute)
 
                         // Avertissement seulement : l'enregistrement reste possible.
                         if overlapsAnotherRange {
@@ -672,8 +703,34 @@ struct AddEditWorkDayView: View {
         )
     }
 
+    /// Début ou fin choisis à la main. Une fin avant le début désigne le lendemain
+    /// (journée de nuit) au lieu de reculer le début.
+    private func timePickerSelection(_ edited: WorkDayFormDraft.EditedTime) -> Binding<Date> {
+        Binding(
+            get: { edited == .start ? startTime : endTime },
+            set: { newValue in
+                let times = WorkDayFormDraft.timesAfterEditing(
+                    edited,
+                    start: edited == .start ? newValue : startTime,
+                    end: edited == .end ? newValue : endTime,
+                    allowsOvernight: allowsOvernight
+                )
+                let endMoved = edited == .start && times.end != endTime
+                startTime = times.start
+                allowsOvernight = times.allowsOvernight
+                if endMoved {
+                    withAnimation {
+                        endTime = times.end
+                    }
+                } else {
+                    endTime = times.end
+                }
+            }
+        )
+    }
+
     private var endsNextDay: Bool {
-        allowsOvernight && endTime <= startTime
+        WorkDayFormDraft.endsNextDay(start: startTime, end: endTime, allowsOvernight: allowsOvernight)
     }
 
     private var canSpanSeveralDays: Bool {
