@@ -262,9 +262,7 @@ struct CalendarView: View {
     // MARK: - Composants d'interface
 
     private var selectedHoliday: SwissHolidayDay? {
-        UserSettings.shared.activeHolidayRegion.flatMap {
-            SwissHolidayCalendar.holiday(on: selectedDate, region: $0)
-        }
+        UserSettings.shared.activeHolidays?.holiday(on: selectedDate)
     }
 
     private var selectionPreview: some View {

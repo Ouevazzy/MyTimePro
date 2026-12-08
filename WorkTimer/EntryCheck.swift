@@ -166,7 +166,7 @@ enum EntryCheck {
     static func load(
         in context: ModelContext,
         settings: UserSettings = .shared,
-        region: SwissHolidayRegion?,
+        holidays schedule: HolidaySchedule?,
         timerStart: Date? = TimerManager.shared.startDate,
         today: Date = Date()
     ) throws -> [EntryIssue] {
@@ -189,7 +189,7 @@ enum EntryCheck {
         )
         // Un 1er mai férié l'après-midi seulement reste un jour travaillé.
         let years = Set([start, end].map { calendar.component(.year, from: $0) })
-        let holidays = Set(years.flatMap { region?.holidays(in: $0) ?? [] }
+        let holidays = Set(years.flatMap { schedule?.holidays(in: $0) ?? [] }
             .filter { !$0.isAfternoonOnly }
             .map { calendar.startOfDay(for: $0.date) })
 

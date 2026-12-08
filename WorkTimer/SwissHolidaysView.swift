@@ -69,9 +69,14 @@ struct SwissHolidayImporter {
 }
 
 extension UserSettings {
-    /// Région choisie, si la fonction est active (Pro).
-    @MainActor var activeHolidayRegion: SwissHolidayRegion? {
-        StoreManager.shared.isPro ? SwissHolidayRegion(rawValue: holidayRegionID) : nil
+    /// Fériés de la région choisie, sans ceux désactivés.
+    var holidaySchedule: HolidaySchedule? {
+        SwissHolidayRegion(rawValue: holidayRegionID).map { HolidaySchedule(region: $0, excluded: excludedHolidays) }
+    }
+
+    /// Fériés pris en compte, si la fonction est active (Pro).
+    @MainActor var activeHolidays: HolidaySchedule? {
+        StoreManager.shared.isPro ? holidaySchedule : nil
     }
 }
 
@@ -85,7 +90,10 @@ struct SwissHolidaysView: View {
     @State private var showConfirmation = false
 
     private var region: SwissHolidayRegion? { SwissHolidayRegion(rawValue: settings.holidayRegionID) }
+    /// Tous les fériés de la région, désactivés compris, pour la liste.
     private var holidays: [SwissHolidayDay] { region?.holidays(in: year) ?? [] }
+    /// Fériés accordés : les seuls à ajouter comme journées.
+    private var observed: [SwissHolidayDay] { settings.holidaySchedule?.holidays(in: year) ?? [] }
     private var importer: SwissHolidayImporter { SwissHolidayImporter(context: modelContext) }
     private var years: [Int] {
         let current = Calendar(identifier: .gregorian).component(.year, from: Date())
@@ -131,7 +139,10 @@ struct SwissHolidaysView: View {
 
                     ForEach(holidays) { row($0) }
                 } footer: {
-                    Text("swissHolidays.source".localized)
+                    VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                        Text("swissHolidays.exclude.help".localized)
+                        Text("swissHolidays.source".localized)
+                    }
                 }
 
                 if !missing.isEmpty {
@@ -155,7 +166,9 @@ struct SwissHolidaysView: View {
                 Button("action.close".localized) { dismiss() }
             }
         }
-        .task(id: "\(settings.holidayRegionID)-\(year)") { reload() }
+        .task(id: "\(settings.holidayRegionID)-\(year)-\(settings.excludedHolidays.map(\.rawValue).sorted())") { reload() }
+        // Les rappels sautent les fériés : les replanifier dès que la liste change.
+        .onChange(of: settings.holidaySchedule) { NotificationService.shared.scheduleNotifications() }
         .alert("swissHolidays.confirm.title".localized, isPresented: $showConfirmation) {
             Button("action.add".localized) { addMissing() }
             Button("action.cancel".localized, role: .cancel) {}
@@ -171,32 +184,46 @@ struct SwissHolidaysView: View {
         }
     }
 
+    /// Interrupteur coupé : l'employeur n'accorde pas ce férié, l'app le traite
+    /// comme un jour normal (calendrier, rappels, contrôle, absences).
     private func row(_ day: SwissHolidayDay) -> some View {
-        HStack {
+        Toggle(isOn: isObserved(day.holiday)) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(day.title)
                 Text(day.date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if let type = entries[Calendar.current.startOfDay(for: day.date)]?.first?.type {
-                Label(type.localizedName, systemImage: type.icon)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if settings.expectedDailyHours(for: day.date) == 0 {
-                Text("swissHolidays.dayOff".localized)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let type = entries[Calendar.current.startOfDay(for: day.date)]?.first?.type {
+                    Label(type.localizedName, systemImage: type.icon)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if settings.expectedDailyHours(for: day.date) == 0 {
+                    Text("swissHolidays.dayOff".localized)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("swissHolidays.observed.\(day.holiday.rawValue)")
+    }
+
+    private func isObserved(_ holiday: SwissHoliday) -> Binding<Bool> {
+        Binding(
+            get: { !settings.excludedHolidays.contains(holiday) },
+            set: { observed in
+                if observed {
+                    settings.excludedHolidays.remove(holiday)
+                } else {
+                    settings.excludedHolidays.insert(holiday)
+                }
+            }
+        )
     }
 
     private func reload() {
         do {
             entries = try importer.entries(for: holidays)
-            missing = try importer.missing(in: holidays)
+            missing = try importer.missing(in: observed)
         } catch {
             ErrorManager.shared.handle(error, context: "SwissHolidaysLoad")
         }
@@ -204,7 +231,7 @@ struct SwissHolidaysView: View {
 
     private func addMissing() {
         do {
-            try importer.add(holidays)
+            try importer.add(observed)
             Haptic.notification(.success)
         } catch {
             ErrorManager.shared.handle(error, context: "SwissHolidaysAdd")

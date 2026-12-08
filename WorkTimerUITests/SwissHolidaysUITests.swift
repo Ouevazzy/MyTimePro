@@ -2,7 +2,7 @@
 //  SwissHolidaysUITests.swift
 //  WorkTimerUITests
 //
-//  Choix du canton, liste, ajout des jours fériés, et achat proposé sans Pro.
+//  Choix du canton, liste, ajout des jours fériés, férié désactivé, et achat proposé sans Pro.
 //
 
 import XCTest
@@ -23,6 +23,38 @@ final class SwissHolidaysUITests: XCTestCase {
 
     func testFrench() { checkAdding(french) }
     func testSwissGerman() { checkAdding(german) }
+
+    /// Un férié désactivé le reste après relance (réglage iCloud), puis est réactivé.
+    func testExcludingHoliday() {
+        let t = french
+        let app = launch(t, pro: true)
+        openHolidays(app, t)
+        choose(app, t.valais)
+        let ascension = app.switches["swissHolidays.observed.ascension"].firstMatch
+        XCTAssertTrue(ascension.waitForExistence(timeout: 3))
+        reveal(ascension, in: app)
+        // Réglage iCloud : une série interrompue peut l'avoir laissée désactivée.
+        if ascension.value as? String == "0" { ascension.switches.firstMatch.tap() }
+        XCTAssertEqual(ascension.value as? String, "1")
+        ascension.switches.firstMatch.tap()
+        XCTAssertEqual(ascension.value as? String, "0")
+        keep(app, "fr-ascension-desactivee")
+
+        app.terminate()
+        app.launch()
+        openHolidays(app, t)
+        XCTAssertTrue(ascension.waitForExistence(timeout: 3))
+        reveal(ascension, in: app)
+        XCTAssertEqual(ascension.value as? String, "0")
+        ascension.switches.firstMatch.tap()
+        XCTAssertEqual(ascension.value as? String, "1")
+
+        // Le choix est enregistré dans iCloud : remettre « aucun ».
+        app.terminate()
+        app.launch()
+        openHolidays(app, t)
+        choose(app, t.none)
+    }
 
     func testRequiresPro() throws {
         // Un achat de test resté d'une série précédente rendrait l'app Pro.

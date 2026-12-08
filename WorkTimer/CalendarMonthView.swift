@@ -50,7 +50,7 @@ struct CalendarMonthView: View {
                         showWeekNumbers: showWeekNumbers,
                         eventDisplayMode: eventDisplayMode,
                         workDaysVersion: workDaysVersion,
-                        holidayRegion: UserSettings.shared.activeHolidayRegion,
+                        holidaySchedule: UserSettings.shared.activeHolidays,
                         calendar: calendar,
                         findWorkDays: findWorkDays,
                         onSelect: { date, workDay in

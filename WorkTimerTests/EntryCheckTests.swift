@@ -197,7 +197,8 @@ struct EntryCheckTests {
         let context = ModelContext(container)
         let settings = UserSettings(store: nil)
         func load(_ region: SwissHolidayRegion?, today: Date) throws -> [EntryIssue] {
-            try EntryCheck.load(in: context, settings: settings, region: region, timerStart: nil, today: today)
+            try EntryCheck.load(in: context, settings: settings, holidays: region.map { HolidaySchedule(region: $0) },
+                                timerStart: nil, today: today)
         }
         #expect(try load(nil, today: day(28)).isEmpty) // aucune saisie
 
@@ -211,6 +212,10 @@ struct EntryCheckTests {
         let december = day(10, month: 12)
         #expect(try load(.VD, today: december).contains { $0.date == day(8, month: 12) })
         #expect(try !load(.VS, today: december).contains { $0.date == day(8, month: 12) })
+        // Férié désactivé : la journée manquante est de nouveau signalée.
+        let withoutDecember8 = HolidaySchedule(region: .VS, excluded: [.immaculateConception])
+        #expect(try EntryCheck.load(in: context, settings: settings, holidays: withoutDecember8,
+                                    timerStart: nil, today: december).contains { $0.date == day(8, month: 12) })
 
         // Loin dans le temps : fenêtre de 60 jours, passage d'année compris.
         let later = EntryCheck.calendar.date(from: DateComponents(year: 2027, month: 3, day: 1))!

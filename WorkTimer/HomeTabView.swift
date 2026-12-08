@@ -253,7 +253,7 @@ struct HomeTabView: View {
             return
         }
         let ignored = EntryCheck.ignored()
-        let issues = (try? EntryCheck.load(in: modelContext, region: settings.activeHolidayRegion)) ?? []
+        let issues = (try? EntryCheck.load(in: modelContext, holidays: settings.activeHolidays)) ?? []
         entryCheckCount = issues.filter { !ignored.contains($0.id) }.count
     }
 

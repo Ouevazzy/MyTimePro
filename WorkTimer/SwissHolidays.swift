@@ -9,6 +9,7 @@
 
 import Foundation
 
+/// `rawValue` est enregistré dans les réglages (fériés désactivés) : ne pas le renommer.
 enum SwissHoliday: String, CaseIterable {
     case newYear, berchtold, epiphany, neuchatelRepublic, saintJoseph, fahrtsfest
     case goodFriday, easterMonday, labourDay, ascension, whitMonday, corpusChristi
@@ -145,14 +146,29 @@ struct SwissHolidayDay: Identifiable, Hashable {
     }
 }
 
+/// Fériés pris en compte par l'app : ceux de la région, sauf ceux que
+/// l'employeur n'accorde pas. Un férié désactivé redevient un jour normal.
+struct HolidaySchedule: Hashable {
+    let region: SwissHolidayRegion
+    var excluded: Set<SwissHoliday> = []
+
+    func holidays(in year: Int) -> [SwissHolidayDay] {
+        region.holidays(in: year).filter { !excluded.contains($0.holiday) }
+    }
+
+    func holiday(on date: Date) -> SwissHolidayDay? {
+        let calendar = SwissHolidayCalendar.gregorian
+        return holidays(in: calendar.component(.year, from: date))
+            .first { calendar.isDate($0.date, inSameDayAs: date) }
+    }
+}
+
 enum SwissHolidayCalendar {
     /// Grégorien quel que soit le calendrier du téléphone, dans le fuseau local.
     static var gregorian: Calendar { Calendar(identifier: .gregorian) }
 
     static func holiday(on date: Date, region: SwissHolidayRegion) -> SwissHolidayDay? {
-        let calendar = gregorian
-        return region.holidays(in: calendar.component(.year, from: date))
-            .first { calendar.isDate($0.date, inSameDayAs: date) }
+        HolidaySchedule(region: region).holiday(on: date)
     }
 
     static func date(of holiday: SwissHoliday, year: Int) -> Date? {

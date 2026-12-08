@@ -922,9 +922,9 @@ struct AddEditWorkDayView: View {
             })
             let taken = Set(try modelContext.fetch(descriptor).map { calendar.startOfDay(for: $0.date) })
             // Un 1er mai férié l'après-midi seulement reste un jour travaillé.
-            let region = settings.activeHolidayRegion
+            let schedule = settings.activeHolidays
             let years = Set([first, last].map { calendar.component(.year, from: $0) })
-            let holidays = Set(years.flatMap { region?.holidays(in: $0) ?? [] }
+            let holidays = Set(years.flatMap { schedule?.holidays(in: $0) ?? [] }
                 .filter { !$0.isAfternoonOnly }
                 .map { calendar.startOfDay(for: $0.date) })
 

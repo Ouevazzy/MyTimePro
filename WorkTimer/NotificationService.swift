@@ -304,11 +304,11 @@ class NotificationService {
     /// Fériés du canton choisi (si la fonction est active) sur l'horizon planifié, ramenés au début du jour.
     /// Un 1er mai férié l'après-midi seulement reste un jour travaillé.
     private func upcomingHolidays(from now: Date, calendar: Calendar) -> Set<Date> {
-        guard let region = UserSettings.shared.activeHolidayRegion else { return [] }
+        guard let schedule = UserSettings.shared.activeHolidays else { return [] }
         let start = calendar.startOfDay(for: now)
         let last = calendar.date(byAdding: .day, value: ReminderPlanning.horizonDays, to: start) ?? start
         let years = Set([start, last].map { calendar.component(.year, from: $0) })
-        return Set(years.flatMap { region.holidays(in: $0) }
+        return Set(years.flatMap { schedule.holidays(in: $0) }
             .filter { !$0.isAfternoonOnly }
             .map { calendar.startOfDay(for: $0.date) })
     }

@@ -23226,6 +23226,35 @@
         }
       }
     },
+    "swissHolidays.exclude.help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalten Sie einen Feiertag aus, den Ihr Arbeitgeber nicht gewährt: Die App behandelt ihn dann wie einen normalen Arbeitstag."
+          }
+        },
+        "de-CH" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schalten Sie einen Feiertag aus, den Ihr Arbeitgeber nicht gewährt: Die App behandelt ihn dann wie einen normalen Arbeitstag."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off a holiday your employer doesn't give: the app then treats it as a normal working day."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivez un jour férié que votre employeur n'accorde pas : l'app le traite alors comme un jour de travail normal."
+          }
+        }
+      }
+    },
     "swissHolidays.none" : {
       "extractionState" : "manual",
       "localizations" : {

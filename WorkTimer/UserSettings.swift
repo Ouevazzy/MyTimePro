@@ -22,6 +22,7 @@ final class UserSettings {
         static let hourlyRate = "hourlyRate"
         static let showLiveTimer = "showLiveTimer"
         static let holidayRegionID = "holidayRegionID"
+        static let excludedHolidays = "excludedHolidays"
         static let hasLaunchedBefore = "hasLaunchedBefore"
         static let hasCompletedOnboarding = "hasCompletedOnboarding"
         
@@ -216,6 +217,14 @@ final class UserSettings {
         }
     }
 
+    /// Fériés que l'employeur n'accorde pas (`SwissHoliday.rawValue`), pour tous
+    /// les cantons : l'app les traite comme des jours normaux.
+    var excludedHolidays: Set<SwissHoliday> {
+        didSet {
+            iCloudStore?.set(excludedHolidays.map(\.rawValue).sorted(), forKey: Keys.excludedHolidays)
+        }
+    }
+
     // MARK: - État de l'application
     var hasCompletedOnboarding: Bool {
         didSet {
@@ -290,6 +299,7 @@ final class UserSettings {
         self.hourlyRate          = 0.0
         self.showLiveTimer       = true
         self.holidayRegionID     = ""
+        self.excludedHolidays    = []
         self.hasCompletedOnboarding = false
 
         // Charger les valeurs sauvegardées d'iCloud
@@ -369,6 +379,9 @@ final class UserSettings {
             self.showLiveTimer = iCloudStore.bool(forKey: Keys.showLiveTimer)
         }
         self.holidayRegionID = iCloudStore.string(forKey: Keys.holidayRegionID) ?? ""
+        let excluded = Set((iCloudStore.array(forKey: Keys.excludedHolidays) as? [String] ?? [])
+            .compactMap(SwissHoliday.init(rawValue:)))
+        if excluded != excludedHolidays { self.excludedHolidays = excluded }
         self.hasCompletedOnboarding = iCloudStore.bool(forKey: Keys.hasCompletedOnboarding)
     }
     
@@ -485,6 +498,7 @@ final class UserSettings {
         hourlyRate = 0.0
         showLiveTimer = true
         holidayRegionID = ""
+        excludedHolidays = []
         hasCompletedOnboarding = false
         lastStartTime = defaultStartTime
         lastEndTime = defaultEndTime

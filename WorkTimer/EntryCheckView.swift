@@ -142,7 +142,7 @@ struct EntryCheckView: View {
 
     private func reload() {
         do {
-            let all = try EntryCheck.load(in: modelContext, region: UserSettings.shared.activeHolidayRegion)
+            let all = try EntryCheck.load(in: modelContext, holidays: UserSettings.shared.activeHolidays)
             let ignored = EntryCheck.ignored()
             issues = all.filter { !ignored.contains($0.id) }
             ignoredCount = all.count - issues.count

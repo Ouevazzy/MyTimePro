@@ -139,6 +139,34 @@ struct SwissHolidaysTests {
         let next = try #require(SwissHolidayCalendar.gregorian.date(byAdding: .day, value: 1, to: noon))
         #expect(SwissHolidayCalendar.holiday(on: next, region: .VD) == nil)
     }
+
+    @Test("Un férié désactivé redevient un jour normal")
+    func excluded() throws {
+        let schedule = HolidaySchedule(region: .VD, excluded: [.ascension, .labourDay])
+        let all = SwissHolidayRegion.VD.holidays(in: 2026)
+        #expect(schedule.holidays(in: 2026) == all.filter { $0.holiday != .ascension })
+        let ascension = try #require(all.first { $0.holiday == .ascension })
+        #expect(schedule.holiday(on: ascension.date.addingTimeInterval(12 * 3600)) == nil)
+        #expect(HolidaySchedule(region: .VD).holidays(in: 2026) == all)
+
+        // 2008 : Ascension le 1er mai. Sans le 1er mai, le jour reste férié.
+        let neuchatel = HolidaySchedule(region: .NE, excluded: [.labourDay])
+        let mayFirst = try #require(SwissHolidayCalendar.date(of: .labourDay, year: 2008))
+        #expect(neuchatel.holiday(on: mayFirst)?.holiday == .ascension)
+    }
+
+    @MainActor
+    @Test("Réglage : fériés désactivés appliqués à la région choisie")
+    func settings() {
+        let settings = UserSettings(store: nil)
+        #expect(settings.holidaySchedule == nil)
+        settings.holidayRegionID = SwissHolidayRegion.GE.rawValue
+        settings.excludedHolidays = [.genevaFast]
+        #expect(settings.holidaySchedule == HolidaySchedule(region: .GE, excluded: [.genevaFast]))
+        #expect(settings.holidaySchedule?.holidays(in: 2026).contains { $0.holiday == .genevaFast } == false)
+        settings.resetToDefaults()
+        #expect(settings.excludedHolidays.isEmpty)
+    }
 }
 
 @MainActor
@@ -186,6 +214,15 @@ struct SwissHolidayImporterTests {
         #expect(try !importer.missing(in: solothurn).contains { $0.holiday == .labourDay })
         let next = try importer.missing(in: SwissHolidayRegion.VD.holidays(in: 2027))
         #expect(next.map(\.holiday) == [.newYear])
+    }
+
+    @Test("Un férié désactivé n'est pas ajouté")
+    func skipsExcluded() throws {
+        let importer = try makeImporter()
+        let observed = HolidaySchedule(region: .VD, excluded: [.ascension]).holidays(in: 2026)
+        #expect(try importer.add(observed) == 7)
+        let entries = try importer.context.fetch(FetchDescriptor<WorkDay>())
+        #expect(!entries.contains { $0.note == SwissHoliday.ascension.localizedName })
     }
 
     @Test("Deux fériés le même jour : une seule journée")

@@ -129,7 +129,7 @@ struct MonthSectionView: View, Equatable {
     let eventDisplayMode: CalendarEventDisplayMode
     /// Incrémenté à chaque nouveau fetch : force le re-rendu quand les données changent.
     let workDaysVersion: Int
-    let holidayRegion: SwissHolidayRegion?
+    let holidaySchedule: HolidaySchedule?
     let calendar: Calendar
     let findWorkDays: (Date) -> [WorkDay]
     let onSelect: (Date, WorkDay?) -> Void
@@ -146,7 +146,7 @@ struct MonthSectionView: View, Equatable {
         lhs.showWeekNumbers == rhs.showWeekNumbers &&
         lhs.eventDisplayMode == rhs.eventDisplayMode &&
         lhs.workDaysVersion == rhs.workDaysVersion &&
-        lhs.holidayRegion == rhs.holidayRegion
+        lhs.holidaySchedule == rhs.holidaySchedule
     }
 
     private var isCurrentMonth: Bool {
@@ -155,9 +155,9 @@ struct MonthSectionView: View, Equatable {
 
     /// Jours fériés du mois, calculés une fois par rendu de section.
     private var monthHolidays: [SwissHolidayDay] {
-        guard let holidayRegion else { return [] }
+        guard let holidaySchedule else { return [] }
         let year = SwissHolidayCalendar.gregorian.component(.year, from: month)
-        return holidayRegion.holidays(in: year).filter {
+        return holidaySchedule.holidays(in: year).filter {
             calendar.isDate($0.date, equalTo: month, toGranularity: .month)
         }
     }
