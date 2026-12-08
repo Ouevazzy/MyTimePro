@@ -63,18 +63,12 @@ struct NotificationSettingsView: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
 
-                    HStack(spacing: 8) {
-                        ForEach(0..<7, id: \.self) { index in
-                            DayToggleButton(
-                                day: NotificationService.shortDayNames[index],
-                                accessibilityName: NotificationService.dayNames[index],
-                                isSelected: notificationService.reminderDays[index],
-                                isEnabled: notificationService.isAuthorized
-                            ) {
-                                notificationService.reminderDays[index].toggle()
-                            }
-                        }
-                    }
+                    ReminderDaysPicker(
+                        selection: $notificationService.reminderDays,
+                        isEnabled: notificationService.isAuthorized
+                    )
+                    // Au-delà, les ronds deviendraient plus larges que l'écran.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 }
                 .padding(.vertical, 4)
             } header: {
@@ -192,12 +186,74 @@ struct NotificationSettingsView: View {
     }
 }
 
+// MARK: - Reminder Days Picker
+/// Les sept jours de rappel. Les ronds suivent la taille du texte ; quand ils
+/// ne tiennent plus sur une ligne, ils passent sur plusieurs lignes.
+struct ReminderDaysPicker: View {
+    @Binding var selection: [Bool]
+    let isEnabled: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .caption) private var scaledSize: CGFloat = 40
+    private let spacing: CGFloat = 8
+
+    /// 40 pt jusqu'aux tailles d'accessibilité, puis le rond grandit avec le texte,
+    /// sans jamais rétrécir. Plafond de 66 pt : quatre ronds par ligne tiennent
+    /// même sur un iPhone de 375 pt (environ 303 pt de place dans la liste).
+    private var diameter: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? min(max(scaledSize, 40), 66) : 40
+    }
+
+    var body: some View {
+        // Une ligne de 7 si elle tient, sinon des lignes équilibrées (4 + 3, puis 3 + 3 + 1)
+        // plutôt qu'un jour seul sur la dernière ligne.
+        ViewThatFits(in: .horizontal) {
+            row(size: diameter, spacing: spacing)
+            if !dynamicTypeSize.isAccessibilitySize {
+                // Les 7 ronds de 40 pt demandent 328 pt : un iPhone de 390 ou 393 pt
+                // n'en offre qu'environ 320 dans la liste. Des ronds un peu plus
+                // serrés gardent les jours sur une ligne, comme sur un grand écran.
+                row(size: 38, spacing: 4)
+            }
+            grid(columns: 4)
+            grid(columns: 3)
+        }
+    }
+
+    private func row(size: CGFloat, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) { days(size: size) }
+    }
+
+    private func grid(columns: Int) -> some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.fixed(diameter), spacing: spacing), count: columns),
+            alignment: .leading,
+            spacing: spacing
+        ) { days(size: diameter) }
+    }
+
+    private func days(size: CGFloat) -> some View {
+        ForEach(0..<7, id: \.self) { index in
+            DayToggleButton(
+                day: NotificationService.shortDayNames[index],
+                accessibilityName: NotificationService.dayNames[index],
+                isSelected: selection.indices.contains(index) && selection[index],
+                isEnabled: isEnabled,
+                size: size
+            ) {
+                guard selection.indices.contains(index) else { return }
+                selection[index].toggle()
+            }
+        }
+    }
+}
+
 // MARK: - Day Toggle Button
 struct DayToggleButton: View {
     let day: String
     let accessibilityName: String
     let isSelected: Bool
     let isEnabled: Bool
+    var size: CGFloat = 40
     let action: () -> Void
 
     var body: some View {
@@ -208,7 +264,10 @@ struct DayToggleButton: View {
                 .font(.caption)
                 .fontWeight(isSelected ? .bold : .regular)
                 .foregroundStyle(textColor)
-                .frame(width: 40, height: 40)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 2)
+                .frame(width: size, height: size)
                 .background(Circle().fill(fillColor))
         }
         .buttonStyle(.plain)
