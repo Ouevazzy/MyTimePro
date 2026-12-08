@@ -29,16 +29,23 @@ struct GetOvertimeIntent: AppIntent {
         let formatted = WorkTimeCalculations.formattedSecondsRounded(abs(overtimeSeconds))
         let spoken = WorkTimeCalculations.spokenSeconds(abs(overtimeSeconds))
 
-        func message(_ duration: String) -> String {
-            if overtimeSeconds > 0 {
-                return "siri.dialog.overtime.positive".localized(duration)
-            } else if overtimeSeconds < 0 {
-                return "siri.dialog.overtime.negative".localized(duration)
-            }
-            return "siri.dialog.overtime.zero".localized
-        }
+        return .result(dialog: IntentDialog(
+            full: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: spoken))",
+            supporting: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: formatted))"
+        ))
+    }
 
-        return .result(dialog: IntentDialog(full: "\(message(spoken))", supporting: "\(message(formatted))"))
+    /// Phrase du solde. Le sens suit la valeur arrondie à la minute, comme la durée
+    /// annoncée : +20 s s'affiche « 0h00 », c'est donc le message « solde à zéro »
+    /// et non « 0 minute d'avance ».
+    static func message(overtimeSeconds: Int, duration: String) -> String {
+        let minutes = HoursFormatter.roundedMinutes(seconds: Double(overtimeSeconds))
+        if minutes > 0 {
+            return "siri.dialog.overtime.positive".localized(duration)
+        } else if minutes < 0 {
+            return "siri.dialog.overtime.negative".localized(duration)
+        }
+        return "siri.dialog.overtime.zero".localized
     }
 }
 

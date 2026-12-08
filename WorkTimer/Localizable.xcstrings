@@ -6433,31 +6433,262 @@
         }
       }
     },
-    "diagnostics.recalculate.result" : {
+    "diagnostics.recalculate.result.changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld geändert"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld geändert"
+                }
+              }
+            }
+          }
+        },
+        "de-CH" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld geändert"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld geändert"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld changed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld changed"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld modifiée"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld modifiées"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "diagnostics.recalculate.result.overtime" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%ld Einträge verarbeitet\n• %ld geändert\n• %ld unverändert\n\nÜberstunden vorher: %@\nÜberstunden nachher: %@\nDifferenz: %@"
+            "value" : "Überstunden vorher: %@\nÜberstunden nachher: %@\nDifferenz: %@"
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%ld Einträge verarbeitet\n• %ld geändert\n• %ld unverändert\n\nÜberstunden vorher: %@\nÜberstunden nachher: %@\nDifferenz: %@"
+            "value" : "Überstunden vorher: %@\nÜberstunden nachher: %@\nDifferenz: %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%ld entries processed\n• %ld changed\n• %ld unchanged\n\nOvertime before: %@\nOvertime after: %@\nDifference: %@"
+            "value" : "Overtime before: %@\nOvertime after: %@\nDifference: %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%ld entrées traitées\n• %ld modifiées\n• %ld inchangées\n\nHeures supp. avant: %@\nHeures supp. après: %@\nDifférence: %@"
+            "value" : "Heures supp. avant : %@\nHeures supp. après : %@\nDifférence : %@"
+          }
+        }
+      }
+    },
+    "diagnostics.recalculate.result.processed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Eintrag verarbeitet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Einträge verarbeitet"
+                }
+              }
+            }
+          }
+        },
+        "de-CH" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Eintrag verarbeitet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Einträge verarbeitet"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entry processed"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entries processed"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entrée traitée"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld entrées traitées"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "diagnostics.recalculate.result.unchanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld unverändert"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld unverändert"
+                }
+              }
+            }
+          }
+        },
+        "de-CH" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld unverändert"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld unverändert"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld unchanged"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld unchanged"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld inchangée"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "• %lld inchangées"
+                }
+              }
+            }
           }
         }
       }
@@ -9061,25 +9292,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dezimal (8.50 h)"
+            "value" : "Dezimal (%@)"
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dezimal (8.50 h)"
+            "value" : "Dezimal (%@)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Decimal (8.50 h)"
+            "value" : "Decimal (%@)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Décimal (8.50 h)"
+            "value" : "Décimal (%@)"
           }
         }
       }
@@ -9119,25 +9350,25 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Standard (8h30)"
+            "value" : "Standard (%@)"
           }
         },
         "de-CH" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Standard (8h30)"
+            "value" : "Standard (%@)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Standard (8h30)"
+            "value" : "Standard (%@)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Standard (8h30)"
+            "value" : "Standard (%@)"
           }
         }
       }
@@ -19210,7 +19441,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous avez %@ d'heures à rattraper."
+            "value" : "Il vous reste %@ à rattraper."
           }
         }
       }
@@ -19239,7 +19470,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous avez %@ d'heures supplémentaires. Bon travail !"
+            "value" : "Vous avez %@ d'avance. Bon travail !"
           }
         }
       }

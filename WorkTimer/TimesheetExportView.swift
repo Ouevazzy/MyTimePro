@@ -82,8 +82,8 @@ struct TimesheetExportView: View {
                 }
                 .pickerStyle(.segmented)
                 Picker("export.hourFormat.label".localized, selection: $useDecimalHours) {
-                    Text("export.hourFormat.standard".localized).tag(false)
-                    Text("export.hourFormat.decimal".localized).tag(true)
+                    Text(Self.hourFormatLabel(decimal: false)).tag(false)
+                    Text(Self.hourFormatLabel(decimal: true)).tag(true)
                 }
                 Toggle("timesheet.includeNotes".localized, isOn: $includeNotes)
             } header: {
@@ -148,6 +148,13 @@ struct TimesheetExportView: View {
             }
         }
         .withErrorHandling()
+    }
+
+    /// Choix du format des heures, avec l'exemple écrit par la feuille d'heures
+    /// elle-même (« 8:30 », « 8.50 »), pour que le libellé montre ce que le fichier contiendra.
+    static func hourFormatLabel(decimal: Bool) -> String {
+        let key = decimal ? "export.hourFormat.decimal" : "export.hourFormat.standard"
+        return key.localized(Timesheet.duration(8 * 60 + 30, decimal: decimal))
     }
 
     /// Semaine ou mois précédent (-1) ou suivant (+1).

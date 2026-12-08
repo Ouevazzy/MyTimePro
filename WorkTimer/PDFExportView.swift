@@ -50,6 +50,26 @@ struct PDFExportView: View {
         .joined(separator: ":")
     }
     
+    /// Choix du format des heures, avec l'exemple 8 h 30 écrit comme dans le fichier
+    /// choisi : le PDF suit la langue et la région du rapport (« 8h 30m », « 8,50 h »),
+    /// le CSV garde son format fixe (« 8h30 », « 8.50 », voir CSVService).
+    static func hourFormatLabel(decimal: Bool, format: ExportFormat) -> String {
+        let hours = 8.5
+        let example: String
+        if format == .pdf {
+            example = PDFService.shared.formatHours(hours, useDecimal: decimal)
+        } else if decimal {
+            example = String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), hours)
+        } else {
+            example = HoursFormatter.hoursMinutesText(
+                totalMinutes: HoursFormatter.roundedMinutes(hours: hours),
+                pattern: HoursFormatter.defaultHoursMinutesPattern
+            )
+        }
+        let key = decimal ? "export.hourFormat.decimal" : "export.hourFormat.standard"
+        return key.localized(example)
+    }
+
     // ✅ Bornes de la période sélectionnée (le fetch se fait dans ExportDataActor,
     // hors du main thread).
     private func periodRange() -> (start: Date, end: Date)? {
@@ -79,8 +99,8 @@ struct PDFExportView: View {
                     Section(header: Text("export.section.options".localized)) {
                         // Choix du format des heures pour l'export
                         Picker("export.hourFormat.label".localized, selection: $useDecimalHoursForExport) {
-                            Text("export.hourFormat.standard".localized).tag(false)
-                            Text("export.hourFormat.decimal".localized).tag(true)
+                            Text(Self.hourFormatLabel(decimal: false, format: format)).tag(false)
+                            Text(Self.hourFormatLabel(decimal: true, format: format)).tag(true)
                         }
                         
                         if format == .pdf {

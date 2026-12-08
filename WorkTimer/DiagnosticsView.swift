@@ -463,19 +463,42 @@ struct DiagnosticsView: View {
             let result = try WorkDayRepository(modelContext: modelContext)
                 .recalculateOvertime(year: selectedYear)
 
-            let beforeFormatted = formatSeconds(result.overtimeBefore)
-            let afterFormatted = formatSeconds(result.overtimeAfter)
-            let differenceFormatted = formatSeconds(result.overtimeAfter - result.overtimeBefore)
-
-            recalculateResultMessage = "diagnostics.recalculate.result".localized(
-                result.examinedCount, result.updatedCount, result.examinedCount - result.updatedCount,
-                beforeFormatted, afterFormatted, differenceFormatted
+            recalculateResultMessage = Self.recalculateResultText(
+                examined: result.examinedCount,
+                updated: result.updatedCount,
+                before: formatSeconds(result.overtimeBefore),
+                after: formatSeconds(result.overtimeAfter),
+                difference: formatSeconds(result.overtimeAfter - result.overtimeBefore)
             )
         } catch {
             recalculateResultMessage = "diagnostics.recalculate.saveError".localized(error.localizedDescription)
         }
 
         showingRecalculateResult = true
+    }
+
+    /// Message du recalcul : une clé par compteur, chacune au singulier ou au pluriel
+    /// selon sa valeur (« 1 modifiée », « 41 inchangées »), puis le solde avant/après.
+    /// `bundle` et `locale` : langue du texte (tests) ; par défaut, celle de l'app.
+    static func recalculateResultText(
+        examined: Int,
+        updated: Int,
+        before: String,
+        after: String,
+        difference: String,
+        bundle: Bundle = .main,
+        locale: Locale = .current
+    ) -> String {
+        func text(_ key: String, _ arguments: CVarArg...) -> String {
+            String(format: bundle.localizedString(forKey: key, value: nil, table: nil), locale: locale, arguments: arguments)
+        }
+        return [
+            text("diagnostics.recalculate.result.processed", examined),
+            text("diagnostics.recalculate.result.changed", updated),
+            text("diagnostics.recalculate.result.unchanged", examined - updated),
+            "",
+            text("diagnostics.recalculate.result.overtime", before, after, difference)
+        ].joined(separator: "\n")
     }
 
     private static let mediumDateFormatter: DateFormatter = {
