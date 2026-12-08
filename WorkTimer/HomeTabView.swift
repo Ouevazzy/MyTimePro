@@ -12,6 +12,7 @@ struct HomeTabView: View {
     }, sort: \WorkDay.date) private var vacationWorkDays: [WorkDay]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Le solde suit la taille de texte choisie par l'utilisateur.
     @ScaledMetric(relativeTo: .largeTitle) private var heroFontSize: CGFloat = DS.Font.statDisplay
@@ -108,8 +109,18 @@ struct HomeTabView: View {
             animateCards = true
         }
         .refreshable {
-            updateCurrentPeriod()
-            loadStats()
+            refreshCurrentPeriod()
+        }
+        // .onAppear ne revient pas quand l'app repasse au premier plan : on recale
+        // la période sur aujourd'hui (le jour a pu changer pendant la suspension).
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { refreshCurrentPeriod() }
+        }
+        // Minuit passé pendant que l'accueil est affiché.
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
+                refreshCurrentPeriod()
+            }
         }
         // Statut Pro confirmé ou retiré après l'affichage : la carte en dépend.
         .onChange(of: StoreManager.shared.isPro) {
@@ -213,23 +224,9 @@ struct HomeTabView: View {
 
     private func loadStats() {
         let calendar = Calendar.current
-
-        let startOfYear = calendar.date(from: DateComponents(year: selectedYear))!
-        let endOfYear = calendar.date(byAdding: DateComponents(year: 1), to: startOfYear)!
-        let startOfMonth = calendar.date(from: DateComponents(year: selectedYear, month: selectedMonth))!
-        let endOfMonth = calendar.date(byAdding: DateComponents(month: 1), to: startOfMonth)!
-        // Semaine ISO du lundi, comme la liste, le calendrier, la feuille d'heures et le widget.
-        let weekInterval = Calendar.workWeek.dateInterval(of: .weekOfYear, for: selectedWeek)
-            ?? DateInterval(start: calendar.startOfDay(for: selectedWeek), duration: 7 * 86_400)
-        let startOfWeek = weekInterval.start
-        let endOfWeek = weekInterval.end
-        let fetchStart = min(startOfYear, startOfMonth, startOfWeek)
-        let fetchEnd = max(endOfYear, endOfMonth, endOfWeek)
-        let days = fetchWorkDays(from: fetchStart, to: fetchEnd)
-        // Année en cours : jusqu'à aujourd'hui inclus, les entrées futures ne comptent pas
-        // encore dans le solde. Années passées : jusqu'au 31 décembre.
-        let yearCountedEnd = OvertimeBalance.countedEnd(forYear: selectedYear, calendar: calendar) ?? endOfYear
-        let newYearlyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: startOfYear, endDate: yearCountedEnd)
+        let windows = Self.periodWindows(year: selectedYear, month: selectedMonth, week: selectedWeek, calendar: calendar)
+        let days = fetchWorkDays(from: windows.fetch.start, to: windows.fetch.end)
+        let newYearlyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: windows.year.start, endDate: windows.year.end)
         // Report des années précédentes, compté depuis la date du solde de départ si elle est fixée.
         let newOvertimeBeforeYear = (try? OvertimeBalance.carryInSeconds(
             year: selectedYear,
@@ -237,8 +234,8 @@ struct HomeTabView: View {
             in: modelContext,
             calendar: calendar
         )) ?? 0
-        let newMonthlyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: startOfMonth, endDate: endOfMonth)
-        let newWeeklyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: startOfWeek, endDate: endOfWeek)
+        let newMonthlyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: windows.month.start, endDate: windows.month.end)
+        let newWeeklyStats = WorkTimeCalculations.activePeriodStats(from: days, startDate: windows.week.start, endDate: windows.week.end)
 
         withAnimation(reduceMotion ? nil : DS.Animation.navigation) {
             yearlyStats = newYearlyStats
@@ -286,6 +283,39 @@ struct HomeTabView: View {
         isCurrentYearStartYear = (currentYear == startYear)
     }
 
+    typealias PeriodWindow = (start: Date, end: Date)
+
+    /// Fenêtres [début, fin) des cartes pour la période affichée. L'année et le mois
+    /// s'arrêtent à aujourd'hui inclus (`OvertimeBalance.countedEnd`) : les entrées
+    /// futures ne comptent pas encore, comme dans Statistiques, Siri, le widget et la
+    /// montre. Années et mois passés : en entier. La semaine (ISO, du lundi, comme la
+    /// liste, le calendrier, la feuille d'heures et le widget) reste entière, comme
+    /// les heures de la semaine de Siri et du widget.
+    static func periodWindows(
+        year: Int,
+        month: Int,
+        week: Date,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> (year: PeriodWindow, month: PeriodWindow, week: PeriodWindow, fetch: PeriodWindow) {
+        let startOfYear = calendar.date(from: DateComponents(year: year))!
+        let endOfYear = calendar.date(byAdding: DateComponents(year: 1), to: startOfYear)!
+        let startOfMonth = calendar.date(from: DateComponents(year: year, month: month))!
+        let endOfMonth = calendar.date(byAdding: DateComponents(month: 1), to: startOfMonth)!
+        let countedEnd = OvertimeBalance.countedEnd(forYear: year, now: now, calendar: calendar) ?? endOfYear
+        let weekInterval = Calendar.workWeek.dateInterval(of: .weekOfYear, for: week)
+            ?? DateInterval(start: calendar.startOfDay(for: week), duration: 7 * 86_400)
+
+        let yearWindow = (start: startOfYear, end: countedEnd)
+        let monthWindow = (start: startOfMonth, end: min(endOfMonth, countedEnd))
+        let weekWindow = (start: weekInterval.start, end: weekInterval.end)
+        let fetchWindow = (
+            start: min(yearWindow.start, monthWindow.start, weekWindow.start),
+            end: max(yearWindow.end, monthWindow.end, weekWindow.end)
+        )
+        return (yearWindow, monthWindow, weekWindow, fetchWindow)
+    }
+
     // MARK: - Helper Methods
 
     private func updateCurrentPeriod() {
@@ -294,6 +324,15 @@ struct HomeTabView: View {
         selectedYear = calendar.component(.year, from: currentDate)
         selectedMonth = calendar.component(.month, from: currentDate)
         selectedWeek = currentDate
+    }
+
+    /// Retour au premier plan ou changement de jour : l'accueil montre toujours la
+    /// semaine, le mois et l'année en cours (il n'a pas de navigation entre périodes),
+    /// et la période comptée s'arrête à aujourd'hui. Sans cela, une app restée en
+    /// mémoire du vendredi au lundi garderait la semaine passée.
+    private func refreshCurrentPeriod() {
+        updateCurrentPeriod()
+        loadStats()
     }
 }
 

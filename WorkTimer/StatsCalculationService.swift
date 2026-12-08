@@ -133,22 +133,37 @@ enum StatsCalculationService {
         return (yearStats, months)
     }
 
+    /// Période comptée d'une année [début, fin) : toute l'année pour une année passée,
+    /// jusqu'à aujourd'hui inclus pour l'année en cours. Même règle que le solde de
+    /// l'accueil, de Siri, du widget et de la montre (`OvertimeBalance.countedEnd`) :
+    /// les entrées futures, comme une récupération planifiée, ne comptent pas encore.
+    /// `nil` pour une année future : rien n'y est encore compté.
+    static func countedInterval(
+        forYear year: Int,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> (start: Date, end: Date)? {
+        guard let start = calendar.date(from: DateComponents(year: year)),
+              let end = OvertimeBalance.countedEnd(forYear: year, now: now, calendar: calendar),
+              end > start else { return nil }
+        return (start, end)
+    }
+
     /// Renvoie les stats de l'année : depuis le cache si disponible, sinon en
     /// agrégeant les jours fournis par `fetch` (qui injecte l'accès au stockage)
-    /// puis en mettant le résultat en cache.
+    /// sur la période comptée (voir `countedInterval`), puis en mettant le résultat en cache.
     @MainActor
     static func stats(
         for year: Int,
+        now: Date = Date(),
         fetch: (_ start: Date, _ end: Date) -> [WorkDay]
     ) -> (year: YearStats, months: [MonthStats]) {
-        if let cached = cachedStats(for: year) {
+        if let cached = cachedStats(for: year, now: now) {
             return cached
         }
 
-        let calendar = Calendar.current
-        let startDate = calendar.date(from: DateComponents(year: year))!
-        let endDate = calendar.date(byAdding: .year, value: 1, to: startDate)!
-        let result = aggregate(days: fetch(startDate, endDate))
+        let days = countedInterval(forYear: year, now: now).map { fetch($0.start, $0.end) } ?? []
+        let result = aggregate(days: days)
         store(year: year, result: result)
         return result
     }
@@ -156,9 +171,12 @@ enum StatsCalculationService {
     // MARK: - Cache
 
     @MainActor
-    private static func cachedStats(for year: Int) -> (year: YearStats, months: [MonthStats])? {
+    private static func cachedStats(for year: Int, now: Date) -> (year: YearStats, months: [MonthStats])? {
         let cache = StatsCache.shared
-        guard let cachedYear = cache.getYearlyStats(for: year) else {
+        // La période comptée s'arrête à aujourd'hui : un résultat calculé un autre
+        // jour (avant minuit) n'est plus à jour.
+        guard let cachedYear = cache.getYearlyStats(for: year),
+              Calendar.current.isDate(cachedYear.timestamp, inSameDayAs: now) else {
             return nil
         }
 

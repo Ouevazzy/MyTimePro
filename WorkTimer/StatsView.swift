@@ -10,6 +10,7 @@ struct StatsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var selectedYear: Int
     @State private var statsRevision = 0
@@ -129,6 +130,16 @@ struct StatsView: View {
         // Journées enregistrées ici ou reçues d'iCloud : relecture (lecture seule).
         .onReceive(NotificationCenter.default.publisher(for: .workDaysDidChange)) { _ in
             statsRevision += 1
+        }
+        // L'année en cours est comptée jusqu'à aujourd'hui : relecture au retour au
+        // premier plan et à minuit (le cache d'un autre jour est ignoré).
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active { statsRevision += 1 }
+        }
+        .task {
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
+                statsRevision += 1
+            }
         }
         .sheet(isPresented: $showCharts) {
             NavigationStack {
