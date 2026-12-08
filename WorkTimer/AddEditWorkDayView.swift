@@ -195,8 +195,9 @@ struct WorkDayFormDraft {
     }
 
     /// Heures du formulaire après un choix de l'utilisateur, sans interrupteur de nuit.
-    /// - Fin choisie avant (ou à) l'heure de début : elle tombe le lendemain (22 h – 6 h).
-    ///   Une fin choisie après le début ramène la plage sur le même jour.
+    /// - Fin choisie avant l'heure de début : elle tombe le lendemain (22 h – 6 h).
+    ///   Une fin choisie après le début ramène la plage sur le même jour, et une fin
+    ///   égale au début y reste aussi (0 h, formulaire invalide), comme sur la montre.
     /// - Début repoussé après la fin d'une plage du même jour : la fin suit, une heure
     ///   plus tard (et passe au lendemain si cette heure dépasse minuit).
     /// Les heures renvoyées sont sur le jour du début.
@@ -212,7 +213,8 @@ struct WorkDayFormDraft {
 
         switch edited {
         case .end:
-            return (start, sameDayEnd, crossesMidnight(start: start, end: sameDayEnd, calendar: calendar))
+            // Comparaison stricte : une fin égale au début ne fait pas une journée de 24 h.
+            return (start, sameDayEnd, sameDayEnd < start)
         case .start:
             guard !allowsOvernight, start > sameDayEnd else {
                 return (start, sameDayEnd, allowsOvernight)
@@ -220,6 +222,20 @@ struct WorkDayFormDraft {
             let shiftedEnd = time(start.addingTimeInterval(3600), on: day, calendar: calendar) ?? sameDayEnd
             return (start, shiftedEnd, crossesMidnight(start: start, end: shiftedEnd, calendar: calendar))
         }
+    }
+
+    /// Nuit permise à l'ouverture du formulaire : la fin enregistrée tombe un autre jour
+    /// que l'entrée ou, pour une nouvelle entrée, les dernières heures passaient minuit.
+    static func endsOnLaterDay(
+        _ workDay: WorkDay,
+        lastStartTime: Date,
+        lastEndTime: Date,
+        calendar: Calendar = .current
+    ) -> Bool {
+        guard let end = workDay.endTime else {
+            return crossesMidnight(start: lastStartTime, end: lastEndTime, calendar: calendar)
+        }
+        return !calendar.isDate(end, inSameDayAs: workDay.date)
     }
 
     /// La fin enregistrée tombe le lendemain : nuit permise et fin pas après le début.
@@ -768,12 +784,13 @@ struct AddEditWorkDayView: View {
     }
 
     private static func endsOnLaterDay(_ workDay: WorkDay) -> Bool {
-        guard let end = workDay.endTime else {
-            // Nouvelle entrée : les dernières heures peuvent venir d'une session de nuit.
-            let settings = UserSettings.shared
-            return WorkDayFormDraft.crossesMidnight(start: settings.lastStartTime, end: settings.lastEndTime)
-        }
-        return !Calendar.current.isDate(end, inSameDayAs: workDay.date)
+        // Nouvelle entrée : les dernières heures peuvent venir d'une session de nuit.
+        let settings = UserSettings.shared
+        return WorkDayFormDraft.endsOnLaterDay(
+            workDay,
+            lastStartTime: settings.lastStartTime,
+            lastEndTime: settings.lastEndTime
+        )
     }
     
     // MARK: - Private Methods

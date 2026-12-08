@@ -146,22 +146,77 @@ struct Corrections183NuitTests {
         #expect(lateDraft.normalizedEndTime == time(0, 30, on: nextDay))
     }
 
-    @Test("Modifier une nuit déjà enregistrée garde la fin le lendemain")
-    func editingExistingNight() {
-        let existing = WorkDay(
+    @Test("Fin égale au début : même jour, 0 h, enregistrement impossible")
+    func endEqualToStartStaysSameDay() {
+        // Comme sur la montre : seule une fin strictement avant le début passe au lendemain.
+        let form = edit(.end, to: time(8), in: usualDay)
+        #expect(form.start == time(8))
+        #expect(form.end == time(8))
+        #expect(!form.allowsOvernight)
+
+        let empty = draft(form)
+        #expect(empty.normalizedEndTime == time(8))
+        #expect(empty.netWorkedSeconds == 0)
+        #expect(empty.validationIssue == .invalidDuration)
+        #expect(!empty.isValid)
+
+        // Même depuis une nuit : une fin ramenée sur le début ne donne pas 24 h.
+        let night = FormTimes(start: time(22), end: time(6), allowsOvernight: true)
+        let collapsed = edit(.end, to: time(22), in: night)
+        #expect(!collapsed.allowsOvernight)
+        #expect(!draft(collapsed).isValid)
+    }
+
+    /// Dernières heures de jour : une ouverture en nuit ne peut venir que de l'entrée.
+    private let lastDayStart = Calendar.current.date(bySettingHour: 8, minute: 0, second: 0, of: .now)!
+    private let lastDayEnd = Calendar.current.date(bySettingHour: 17, minute: 0, second: 0, of: .now)!
+
+    /// État du formulaire à l'ouverture d'une entrée, dérivé comme dans la vue.
+    private func openedForm(_ workDay: WorkDay) -> FormTimes {
+        FormTimes(
+            start: WorkDayFormDraft.time(workDay.startTime ?? lastDayStart, on: workDay.date)!,
+            end: WorkDayFormDraft.time(workDay.endTime ?? lastDayEnd, on: workDay.date)!,
+            allowsOvernight: WorkDayFormDraft.endsOnLaterDay(
+                workDay,
+                lastStartTime: lastDayStart,
+                lastEndTime: lastDayEnd
+            )
+        )
+    }
+
+    private func storedNight(breakDuration: TimeInterval) -> WorkDay {
+        WorkDay(
             date: day,
             startTime: time(22),
             endTime: time(6, on: nextDay),
-            breakDuration: 1800,
-            totalHours: 7.5,
+            breakDuration: breakDuration,
+            totalHours: 8 - breakDuration / 3600,
             type: .work
         )
+    }
+
+    @Test("Ouverture : nuit permise selon l'entrée enregistrée ou les dernières heures")
+    func opensAsOvernight() {
+        #expect(WorkDayFormDraft.endsOnLaterDay(storedNight(breakDuration: 0), lastStartTime: lastDayStart, lastEndTime: lastDayEnd))
+
+        let dayShift = WorkDay(date: day, startTime: time(8), endTime: time(17), breakDuration: 0, totalHours: 9, type: .work)
+        #expect(!WorkDayFormDraft.endsOnLaterDay(dayShift, lastStartTime: time(22), lastEndTime: time(6)))
+
+        // Nouvelle entrée : les dernières heures décident.
+        let newEntry = WorkDay(date: day, type: .work)
+        #expect(WorkDayFormDraft.endsOnLaterDay(newEntry, lastStartTime: time(22), lastEndTime: time(6)))
+        #expect(!WorkDayFormDraft.endsOnLaterDay(newEntry, lastStartTime: lastDayStart, lastEndTime: lastDayEnd))
+    }
+
+    @Test("Modifier la fin d'une nuit déjà enregistrée garde la fin le lendemain")
+    func editingExistingNight() {
+        let existing = storedNight(breakDuration: 1800)
         // Le formulaire affiche les heures sur le jour de l'entrée, nuit permise.
-        var form = FormTimes(
-            start: WorkDayFormDraft.time(existing.startTime!, on: day)!,
-            end: WorkDayFormDraft.time(existing.endTime!, on: day)!,
-            allowsOvernight: true
-        )
+        var form = openedForm(existing)
+        #expect(form.start == time(22))
+        #expect(form.end == time(6))
+        #expect(form.allowsOvernight)
+
         form = edit(.end, to: time(7), in: form)
         #expect(form.allowsOvernight)
 
@@ -169,5 +224,26 @@ struct Corrections183NuitTests {
         #expect(existing.startTime == time(22))
         #expect(existing.endTime == time(7, on: nextDay))
         #expect(existing.totalHours == 8.5)
+    }
+
+    @Test("Modifier le début d'une nuit déjà enregistrée : la fin reste à 6 h le lendemain")
+    func editingStartOfExistingNight() {
+        let existing = storedNight(breakDuration: 0)
+        var form = openedForm(existing)
+        #expect(form.allowsOvernight)
+
+        form = edit(.start, to: time(23), in: form)
+        #expect(form.start == time(23))
+        #expect(form.end == time(6))
+        #expect(form.allowsOvernight)
+
+        let shorter = draft(form)
+        #expect(shorter.validationIssue == nil)
+        #expect(shorter.netWorkedSeconds == TimeInterval(7 * 3600))
+
+        shorter.apply(to: existing)
+        #expect(existing.startTime == time(23))
+        #expect(existing.endTime == time(6, on: nextDay))
+        #expect(existing.totalHours == 7)
     }
 }
