@@ -38,7 +38,23 @@ final class StoreManager {
     private let allIDs = [StoreManager.monthlyID, StoreManager.annualID, StoreManager.lifetimeID]
     private var transactionListener: Task<Void, Never>?
 
+    /// Dernier statut Pro vérifié sur cet appareil.
+    static let lastKnownProKey = "storeLastKnownIsPro"
+
+    /// Statut de départ, avant la vérification des droits : sans lui, une app lancée
+    /// en arrière-plan (action de rappel, montre) se croit gratuite et replanifie
+    /// les rappels sans les fériés. La vérification qui suit peut le retirer.
+    static func lastKnownProStatus(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: lastKnownProKey)
+    }
+
+    static func rememberProStatus(_ isPro: Bool, in defaults: UserDefaults = .standard) {
+        defaults.set(isPro, forKey: lastKnownProKey)
+    }
+
     private init() {
+        isPro = Self.lastKnownProStatus()
+
         #if DEBUG
         applyDebugProUnlockIfRequested()
         #endif
@@ -49,8 +65,9 @@ final class StoreManager {
             }
         }
         Task {
-            await loadProducts()
+            // Droits d'abord : ils sont lus sur l'appareil, les produits viennent du réseau.
             await refreshPurchaseStatus()
+            await loadProducts()
         }
     }
 
@@ -134,8 +151,13 @@ final class StoreManager {
                 }
             }
         }
-        isPro = hasPro
+        Self.rememberProStatus(hasPro)
         activeProductID = foundID
+        if isPro != hasPro {
+            isPro = hasPro
+            // Les rappels sautent les fériés seulement en Pro.
+            NotificationService.shared.scheduleNotifications()
+        }
         await refreshTrialEligibility()
     }
 

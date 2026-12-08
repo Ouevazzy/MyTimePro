@@ -111,6 +111,10 @@ struct HomeTabView: View {
             updateCurrentPeriod()
             loadStats()
         }
+        // Statut Pro confirmé ou retiré après l'affichage : la carte en dépend.
+        .onChange(of: StoreManager.shared.isPro) {
+            updateEntryCheck()
+        }
         .sheet(isPresented: $showEntryCheckSheet, onDismiss: loadStats) {
             NavigationStack { EntryCheckView() }
         }

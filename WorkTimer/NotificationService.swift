@@ -236,7 +236,7 @@ class NotificationService {
         let entries = reminderSettings.hasEnabledReminder
             ? upcomingEntries(from: now, calendar: calendar)
             : []
-        let holidays = upcomingHolidays(from: now, calendar: calendar)
+        let holidays = Self.upcomingHolidays(UserSettings.shared.activeHolidays, from: now, calendar: calendar)
         let reminders = ReminderPlanning.plan(
             settings: reminderSettings,
             entries: entries,
@@ -301,10 +301,10 @@ class NotificationService {
         )
     }
 
-    /// Fériés du canton choisi (si la fonction est active) sur l'horizon planifié, ramenés au début du jour.
+    /// Fériés de `schedule` (`activeHolidays`, nil hors Pro) sur l'horizon planifié, ramenés au début du jour.
     /// Un 1er mai férié l'après-midi seulement reste un jour travaillé.
-    private func upcomingHolidays(from now: Date, calendar: Calendar) -> Set<Date> {
-        guard let schedule = UserSettings.shared.activeHolidays else { return [] }
+    static func upcomingHolidays(_ schedule: HolidaySchedule?, from now: Date, calendar: Calendar) -> Set<Date> {
+        guard let schedule else { return [] }
         let start = calendar.startOfDay(for: now)
         let last = calendar.date(byAdding: .day, value: ReminderPlanning.horizonDays, to: start) ?? start
         let years = Set([start, last].map { calendar.component(.year, from: $0) })
