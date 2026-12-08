@@ -209,16 +209,17 @@ struct WatchSummaryPayloadTests {
         #expect(calendar.currentWeekHours(summary.hours, computedAt: summary.computedAt, now: monday) == 0)
     }
 
-    @Test("Sans date de calcul connue, la montre se rabat sur l'envoi")
-    func undatedSnapshotFallsBackToSentAt() throws {
+    @Test("Cache sans date de calcul (version précédente) : les heures de la semaine ne sont pas envoyées")
+    func undatedSnapshotOmitsWeeklyHours() throws {
         let monday = date(2026, 12, 7, 8)
         let snapshot = SiriSummarySnapshot(overtimeSeconds: 0, vacationBalance: 0, weeklyHours: 6)
 
         let context = payload(for: snapshot, now: monday)
 
         #expect(context[WatchKeys.summaryDate] == nil)
-        let summary = try #require(WatchWeeklySummary(context: context))
-        #expect(summary == WatchWeeklySummary(hours: 6, computedAt: monday))
+        #expect(context[WatchKeys.weeklyHours] == nil)
+        // La montre garde sa propre valeur datée.
+        #expect(WatchWeeklySummary(context: context) == nil)
     }
 }
 

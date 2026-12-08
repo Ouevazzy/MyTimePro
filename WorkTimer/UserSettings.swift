@@ -33,6 +33,9 @@ final class UserSettings {
         
         // Nouvelles clés pour la gestion des vacances
         static let vacationStartDate = "vacationStartDate"
+        /// Date d'engagement déduite des journées (jamais réglée par l'utilisateur).
+        /// Clé à part : elle ne peut jamais remplacer une date choisie par l'utilisateur.
+        static let vacationStartSeed = "vacationStartDate.seed"
         static let initialVacationDays = "initialVacationDays"
         /// Solde d'heures sup de départ (heures, peut être négatif).
         static let initialOvertimeHours = "initialOvertimeHours"
@@ -60,8 +63,9 @@ final class UserSettings {
     }
 
     /// Modifie l'horaire ou le taux à partir de `date`. Les jours d'avant gardent
-    /// l'ancien contrat. Seule exception, le tout premier réglage (aucun historique)
-    /// quand aucune journée n'existe avant `date` (`hasEntriesBefore`) : il n'y a
+    /// l'ancien contrat. Seule exception, le tout premier réglage (aucun historique),
+    /// valable dès aujourd'hui ou avant, quand aucune journée n'existe avant `date`
+    /// (`hasEntriesBefore`) : il n'y a
     /// alors rien à protéger, et ce réglage vaut aussi pour les journées saisies
     /// ensuite sur les jours passés. Un historique existant est toujours prolongé,
     /// même si les journées ne sont pas encore arrivées d'iCloud sur cet appareil.
@@ -75,7 +79,8 @@ final class UserSettings {
         let previous = PreviousContract(endDay: key, hours: hours(), rate: hourlyRate)
         edit()
         guard previous.hours != hours() || previous.rate != hourlyRate else { return }
-        guard !previousContracts.isEmpty || hasEntriesBefore(date) else { return }
+        // Date d'effet future : le contrat actuel vaut jusque-là, il est toujours gardé.
+        guard !previousContracts.isEmpty || key > dayKey(Date()) || hasEntriesBefore(date) else { return }
         if previousContracts.last?.endDay != key {
             previousContracts.append(previous)
             if let data = try? JSONEncoder().encode(previousContracts) {
@@ -155,8 +160,19 @@ final class UserSettings {
     // MARK: - Paramètres de gestion des vacances
     var vacationStartDate: Date {
         didSet {
+            guard writesVacationStartDate else { return }
             iCloudStore?.set(vacationStartDate.timeIntervalSince1970, forKey: Keys.vacationStartDate)
         }
+    }
+    /// Faux pendant qu'on applique une valeur déduite (seed) ou par défaut : seule
+    /// une date choisie par l'utilisateur est écrite sous `Keys.vacationStartDate`.
+    @ObservationIgnored private var writesVacationStartDate = true
+
+    /// Change la date en mémoire sans l'écrire comme choix de l'utilisateur.
+    private func applyVacationStartDate(_ date: Date) {
+        writesVacationStartDate = false
+        vacationStartDate = date
+        writesVacationStartDate = true
     }
     
     var initialVacationDays: Double {
@@ -297,8 +313,9 @@ final class UserSettings {
     init(store: NSUbiquitousKeyValueStore?, now: Date = Date()) {
         self.iCloudStore = store
         let calendar = Calendar.current
+        // Midi, comme la valeur déduite (voir seedVacationStartDateIfMissing).
         self.defaultVacationStartDate = calendar.date(from: DateComponents(
-            year: calendar.component(.year, from: now), month: 1, day: 1)) ?? now
+            year: calendar.component(.year, from: now), month: 1, day: 1, hour: 12)) ?? now
         self.weeklyHours         = defaultWeeklyHours
         self.workingDays         = defaultWorkingDays
         self.standardDailyHours  = defaultDailyHours
@@ -366,6 +383,9 @@ final class UserSettings {
         if iCloudStore.object(forKey: Keys.vacationStartDate) != nil {
             let timeInterval = iCloudStore.double(forKey: Keys.vacationStartDate)
             self.vacationStartDate = Date(timeIntervalSince1970: timeInterval)
+        } else if iCloudStore.object(forKey: Keys.vacationStartSeed) != nil {
+            // Jamais réglée par l'utilisateur : date déduite des journées.
+            applyVacationStartDate(Date(timeIntervalSince1970: iCloudStore.double(forKey: Keys.vacationStartSeed)))
         }
         // Jamais réglée : rien n'est écrit ici. L'année dépend des journées saisies,
         // enregistrée par seedVacationStartDateIfMissing une fois la base ouverte.
@@ -453,7 +473,7 @@ final class UserSettings {
     /// seedVacationStartYear) si la clé manque dans iCloud. Ne fait rien si elle
     /// existe : réglée par l'utilisateur ou déjà enregistrée par un appareil.
     func seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: Date?, now: Date = Date()) {
-        guard iCloudStore?.object(forKey: Keys.vacationStartDate) == nil else { return }
+        guard !hasStoredVacationStartDate else { return }
         let calendar = Calendar.current
         let year = Self.seedVacationStartYear(latestEntryBeforeCurrentYear: latestEntryBeforeCurrentYear,
                                               now: now, calendar: calendar)
@@ -461,25 +481,43 @@ final class UserSettings {
         // l'année est relue dans le fuseau de chaque appareil. À midi, un appareil
         // réglé jusqu'à 11 h plus à l'ouest ou à l'est lit toujours la même année.
         guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1, hour: 12)) else { return }
-        // Le didSet écrit la valeur dans iCloud.
-        vacationStartDate = start
+        // Sous une clé à part : un appareil en retard sur iCloud peut au pire remplacer
+        // une autre valeur déduite, jamais une date réglée par l'utilisateur.
+        iCloudStore?.set(start.timeIntervalSince1970, forKey: Keys.vacationStartSeed)
+        applyVacationStartDate(start)
+    }
+
+    /// Date d'engagement déjà connue : choisie par l'utilisateur ou déjà déduite.
+    private var hasStoredVacationStartDate: Bool {
+        iCloudStore?.object(forKey: Keys.vacationStartDate) != nil
+            || iCloudStore?.object(forKey: Keys.vacationStartSeed) != nil
     }
 
     /// Même chose, en cherchant la dernière journée d'avant l'année en cours dans
     /// `context`. En cas d'erreur de lecture, rien n'est enregistré : nouvel essai
     /// au prochain lancement.
     func seedVacationStartDateIfMissing(using context: ModelContext, now: Date = Date()) {
-        guard iCloudStore?.object(forKey: Keys.vacationStartDate) == nil else { return }
+        guard !hasStoredVacationStartDate else { return }
         // Pendant les tests, la base est vide et en mémoire : ne rien écrire dans le
         // vrai stockage iCloud du simulateur, partagé avec l'app publiée.
         if self === UserSettings.shared && Self.isTestProcess { return }
         do {
             let latest = try Self.latestEntryDate(beforeYearOf: now, in: context)
+            // Base vide (nouvel appareil dont les journées arrivent encore d'iCloud,
+            // ou vraie nouvelle installation) : rien n'est déduit pour l'instant, la
+            // date reste en mémoire et un prochain lancement la déduira des journées.
+            if latest == nil, try Self.isEmpty(context) { return }
             seedVacationStartDateIfMissing(latestEntryBeforeCurrentYear: latest, now: now)
         } catch {
             AppLogger.error("Lecture des journées impossible pour la date d'engagement",
                             category: AppLogger.data, error: error)
         }
+    }
+
+    static func isEmpty(_ context: ModelContext) throws -> Bool {
+        var descriptor = FetchDescriptor<WorkDay>(predicate: #Predicate { !$0.isDeleted })
+        descriptor.fetchLimit = 1
+        return try context.fetchCount(descriptor) == 0
     }
 
     /// Date de la plus récente journée non supprimée (tout type) d'avant le
@@ -603,7 +641,11 @@ final class UserSettings {
         useCustomDailyHours = false
         dailyHoursByWeekday = defaultDailyHoursByWeekday
         annualVacationDays = defaultVacationDays
-        vacationStartDate = defaultVacationStartDate
+        // Comme une nouvelle installation : plus de date enregistrée, elle sera
+        // déduite des prochaines journées.
+        iCloudStore?.removeObject(forKey: Keys.vacationStartDate)
+        iCloudStore?.removeObject(forKey: Keys.vacationStartSeed)
+        applyVacationStartDate(defaultVacationStartDate)
         initialVacationDays = defaultInitialVacationDays
         initialOvertimeHours = defaultInitialOvertimeHours
         initialOvertimeDate = nil

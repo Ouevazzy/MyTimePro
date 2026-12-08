@@ -26,16 +26,16 @@ struct GetOvertimeIntent: AppIntent {
         // Formateur partagé, selon le réglage décimal ; le message indique déjà le sens.
         // Siri prononce la durée longue (« 12 heures et 30 minutes ») : « 12:30 »
         // serait lu comme une heure de la journée.
-        let useDecimalHours = UserSettings.shared.useDecimalHours
         let formatted = WorkTimeCalculations.formattedSecondsRounded(abs(overtimeSeconds))
         let spoken = WorkTimeCalculations.spokenSeconds(abs(overtimeSeconds))
 
-        // Les deux phrases prennent le sens de l'arrondi affiché par l'app (centièmes
-        // d'heure en décimal, minutes sinon), pour ne jamais se contredire : la voix
-        // dit des heures et des minutes, la carte la valeur du réglage.
+        // Les deux phrases prennent le sens de l'arrondi à la minute, celui de la voix :
+        // jamais « 0 minute d'avance », et la carte ne contredit pas ce qui est dit.
+        // Une durée non nulle à la minute l'est toujours au centième d'heure, donc la
+        // carte en décimal n'affiche jamais « 0.00 h d'avance ».
         return .result(dialog: IntentDialog(
-            full: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: spoken, useDecimalHours: useDecimalHours))",
-            supporting: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: formatted, useDecimalHours: useDecimalHours))"
+            full: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: spoken, useDecimalHours: false))",
+            supporting: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: formatted, useDecimalHours: false))"
         ))
     }
 

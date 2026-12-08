@@ -142,6 +142,10 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         // la montre se fie à la date du calcul, pas à celle de l'envoi.
         if let computedAt = snapshot.computedAt {
             payload[WatchKeys.summaryDate] = computedAt.timeIntervalSince1970
+        } else {
+            // Cache sans date (écrit par une version précédente) : les heures pourraient
+            // être celles de la semaine passée. La montre garde sa propre valeur datée.
+            payload[WatchKeys.weeklyHours] = nil
         }
         payload["lastTimerCommandID"] = lastTimerCommandID
         return payload

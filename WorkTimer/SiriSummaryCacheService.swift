@@ -81,10 +81,14 @@ struct SiriSummaryCacheService {
             in: modelContext,
             calendar: calendar
         )
+        // Semaine arrêtée à la fin d'aujourd'hui, comme la carte « Cette semaine » de
+        // l'accueil : une journée saisie d'avance ne compte pas encore.
+        let endOfToday = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? weekInterval.end
+        let countedWeekEnd = max(weekInterval.start, min(weekInterval.end, endOfToday))
         let weekStats = WorkTimeCalculations.activePeriodStats(
-            from: workDays,
+            from: workDays.filter { $0.date < countedWeekEnd },
             startDate: weekInterval.start,
-            endDate: weekInterval.end
+            endDate: countedWeekEnd
         )
         let vacationBalance = try currentVacationBalance(currentYear: currentYear, using: modelContext)
 
