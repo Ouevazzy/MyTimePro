@@ -23,11 +23,19 @@ struct StoreManagerCommerceTests {
         session.resetToDefaultState()
         session.disableDialogs = true
         session.clearTransactions()
+        // Les vérifications écrivent le dernier statut Pro de l'app hôte : le remettre tel
+        // quel, sinon les tests d'interface suivants démarreraient en Pro.
+        let previousProStatus = UserDefaults.standard.object(forKey: StoreManager.lastKnownProKey)
         defer {
             session.clearTransactions()
             print("COMMERCE: resetting session")
-        session.resetToDefaultState()
+            session.resetToDefaultState()
             try? FileManager.default.removeItem(at: configuration)
+            if let previousProStatus {
+                UserDefaults.standard.set(previousProStatus, forKey: StoreManager.lastKnownProKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: StoreManager.lastKnownProKey)
+            }
         }
 
         print("COMMERCE: loading products")

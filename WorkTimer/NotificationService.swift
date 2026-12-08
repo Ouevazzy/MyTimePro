@@ -381,7 +381,11 @@ class NotificationService {
     /// Après une action de rappel traitée en arrière-plan : replanifie et attend la fin,
     /// car iOS peut suspendre l'app dès que le délégué a répondu. Une replanification
     /// lancée entre-temps (`TimerManager.persist`) remplace les tâches : on attend la dernière.
+    /// Le statut Pro est d'abord vérifié s'il n'est pas encore connu (première ouverture en
+    /// arrière-plan après une mise à jour) : les fériés ne sont sautés qu'en Pro, et la
+    /// planification qui suit, la dernière, part ainsi du vrai statut.
     func refreshRemindersAndWait() async {
+        await StoreManager.shared.waitForInitialStatusIfUnknown()
         refreshForgottenTimerReminder()
         while true {
             let reminder = reminderTask

@@ -28,10 +28,11 @@ struct Corrections183ProTests {
 
     // MARK: - Dernier statut Pro connu
 
-    @Test("Sans vérification enregistrée, l'app démarre en gratuit")
+    @Test("Sans vérification enregistrée, l'app démarre en gratuit et le statut reste à vérifier")
     func unknownStatusIsFree() {
         withDefaults { defaults in
             #expect(StoreManager.lastKnownProStatus(in: defaults) == false)
+            #expect(StoreManager.hasRememberedProStatus(in: defaults) == false)
         }
     }
 
@@ -45,36 +46,73 @@ struct Corrections183ProTests {
         }
     }
 
+    @Test("Un statut gratuit vérifié se distingue d'un statut jamais vérifié")
+    func verifiedFreeIsKnown() {
+        withDefaults { defaults in
+            StoreManager.rememberProStatus(false, in: defaults)
+            #expect(StoreManager.hasRememberedProStatus(in: defaults))
+            #expect(StoreManager.lastKnownProStatus(in: defaults) == false)
+        }
+    }
+
     // MARK: - Fériés pris en compte par les rappels
+
+    /// Jours qui reçoivent un rappel d'arrivée sur l'horizon, tous les jours étant choisis
+    /// et travaillés : seuls les fériés de `schedule` peuvent en manquer.
+    private func plannedDays(_ schedule: HolidaySchedule?, from now: Date) -> Set<Date> {
+        let holidays = NotificationService.upcomingHolidays(schedule, from: now, calendar: calendar)
+        let settings = ReminderPlanning.Settings(
+            arrival: .init(isEnabled: true, hour: 8, minute: 0),
+            departure: .init(isEnabled: false, hour: 17, minute: 0),
+            activeDays: Array(repeating: true, count: 7)
+        )
+        let reminders = ReminderPlanning.plan(
+            settings: settings,
+            entries: [],
+            isTimerRunning: false,
+            now: now,
+            calendar: calendar,
+            expectedHours: { _ in 8 },
+            isHoliday: { holidays.contains(calendar.startOfDay(for: $0)) }
+        )
+        return Set(reminders.map(\.day))
+    }
 
     @Test("Sans fériés actifs (hors Pro), aucun jour n'est sauté")
     func noScheduleMeansNoHoliday() {
-        let holidays = NotificationService.upcomingHolidays(nil, from: day(2026, 12, 21, hour: 8), calendar: calendar)
-        #expect(holidays.isEmpty)
+        let start = day(2026, 12, 21, hour: 6)
+        #expect(NotificationService.upcomingHolidays(nil, from: start, calendar: calendar).isEmpty)
+        #expect(plannedDays(nil, from: start).count == ReminderPlanning.horizonDays)
     }
 
-    @Test("Fin décembre, les fériés des deux années de l'horizon sont sautés")
-    func activeScheduleSkipsHolidays() {
-        let schedule = HolidaySchedule(region: .VD)
-        let holidays = NotificationService.upcomingHolidays(schedule, from: day(2026, 12, 28, hour: 8), calendar: calendar)
-        #expect(holidays.contains(day(2026, 12, 25)))
-        #expect(holidays.contains(day(2027, 1, 1)))
-        #expect(!holidays.contains(day(2026, 12, 24)))
+    @Test("Noël, dans l'horizon, est sauté ; les autres jours gardent leur rappel")
+    func christmasInsideHorizonIsSkipped() {
+        // Horizon du lundi 21 au dimanche 27.12.2026. Le 26 n'est pas férié dans le canton de Vaud.
+        let planned = plannedDays(HolidaySchedule(region: .VD), from: day(2026, 12, 21, hour: 6))
+        #expect(!planned.contains(day(2026, 12, 25)))
+        #expect(planned == Set([21, 22, 23, 24, 26, 27].map { day(2026, 12, $0) }))
+    }
+
+    @Test("Au passage de l'an, les 1er et 2 janvier de l'année suivante sont sautés")
+    func newYearInsideHorizonIsSkipped() {
+        // Horizon du lundi 28.12.2026 au dimanche 3.1.2027.
+        let planned = plannedDays(HolidaySchedule(region: .VD), from: day(2026, 12, 28, hour: 6))
+        #expect(!planned.contains(day(2027, 1, 1)))
+        #expect(!planned.contains(day(2027, 1, 2)))
+        #expect(planned == [day(2026, 12, 28), day(2026, 12, 29), day(2026, 12, 30), day(2026, 12, 31), day(2027, 1, 3)])
     }
 
     @Test("Un férié désactivé redevient un jour de rappel")
     func excludedHolidayIsNotSkipped() {
         let schedule = HolidaySchedule(region: .VD, excluded: [.christmas])
-        let holidays = NotificationService.upcomingHolidays(schedule, from: day(2026, 12, 28, hour: 8), calendar: calendar)
-        #expect(!holidays.contains(day(2026, 12, 25)))
-        #expect(holidays.contains(day(2027, 1, 1)))
+        #expect(plannedDays(schedule, from: day(2026, 12, 21, hour: 6)).contains(day(2026, 12, 25)))
+        #expect(!plannedDays(schedule, from: day(2026, 12, 28, hour: 6)).contains(day(2027, 1, 1)))
     }
 
     @Test("Le 1er mai soleurois, férié l'après-midi seulement, garde ses rappels")
     func afternoonOnlyHolidayKeepsReminders() {
         let schedule = HolidaySchedule(region: .SO)
         #expect(schedule.holidays(in: 2027).contains { $0.holiday == .labourDay && $0.isAfternoonOnly })
-        let holidays = NotificationService.upcomingHolidays(schedule, from: day(2027, 4, 28, hour: 8), calendar: calendar)
-        #expect(!holidays.contains(day(2027, 5, 1)))
+        #expect(plannedDays(schedule, from: day(2027, 4, 28, hour: 6)).contains(day(2027, 5, 1)))
     }
 }

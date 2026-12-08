@@ -37,6 +37,8 @@ final class StoreManager {
 
     private let allIDs = [StoreManager.monthlyID, StoreManager.annualID, StoreManager.lifetimeID]
     private var transactionListener: Task<Void, Never>?
+    /// Première lecture des droits de ce processus, lancée par `init`.
+    @ObservationIgnored private var initialEntitlementCheck: Task<Void, Never>?
 
     /// Dernier statut Pro vérifié sur cet appareil.
     static let lastKnownProKey = "storeLastKnownIsPro"
@@ -46,6 +48,12 @@ final class StoreManager {
     /// les rappels sans les fériés. La vérification qui suit peut le retirer.
     static func lastKnownProStatus(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: lastKnownProKey)
+    }
+
+    /// Vrai si un statut a déjà été vérifié sur cet appareil, même gratuit. Faux après
+    /// une mise à jour depuis une version sans cache, ou une réinstallation.
+    static func hasRememberedProStatus(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: lastKnownProKey) != nil
     }
 
     static func rememberProStatus(_ isPro: Bool, in defaults: UserDefaults = .standard) {
@@ -64,11 +72,23 @@ final class StoreManager {
                 await self?.handle(result)
             }
         }
+        // Droits d'abord : ils sont lus sur l'appareil, les produits viennent du réseau.
+        let entitlementCheck = Task { await self.refreshPurchaseStatus() }
+        initialEntitlementCheck = entitlementCheck
         Task {
-            // Droits d'abord : ils sont lus sur l'appareil, les produits viennent du réseau.
-            await refreshPurchaseStatus()
+            await entitlementCheck.value
             await loadProducts()
         }
+    }
+
+    /// Attend la première lecture des droits si aucun statut n'a encore été vérifié sur
+    /// l'appareil : sans cela, une replanification en arrière-plan partirait du « gratuit »
+    /// par défaut et garderait les rappels des fériés. Avec un statut en cache, rend la main
+    /// tout de suite ; la lecture est locale (pas de réseau) et ne replanifie qu'en tâche
+    /// séparée, donc rien ne peut l'attendre en retour.
+    func waitForInitialStatusIfUnknown() async {
+        guard !Self.hasRememberedProStatus() else { return }
+        await initialEntitlementCheck?.value
     }
 
 
