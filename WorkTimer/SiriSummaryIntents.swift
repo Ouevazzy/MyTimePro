@@ -26,23 +26,32 @@ struct GetOvertimeIntent: AppIntent {
         // Formateur partagé, selon le réglage décimal ; le message indique déjà le sens.
         // Siri prononce la durée longue (« 12 heures et 30 minutes ») : « 12:30 »
         // serait lu comme une heure de la journée.
+        let useDecimalHours = UserSettings.shared.useDecimalHours
         let formatted = WorkTimeCalculations.formattedSecondsRounded(abs(overtimeSeconds))
         let spoken = WorkTimeCalculations.spokenSeconds(abs(overtimeSeconds))
 
+        // Chaque phrase suit l'arrondi de la durée qu'elle contient : la carte
+        // affiche la valeur du réglage (centièmes d'heure en décimal), la voix dit
+        // toujours des heures et des minutes.
         return .result(dialog: IntentDialog(
-            full: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: spoken))",
-            supporting: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: formatted))"
+            full: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: spoken, useDecimalHours: false))",
+            supporting: "\(Self.message(overtimeSeconds: overtimeSeconds, duration: formatted, useDecimalHours: useDecimalHours))"
         ))
     }
 
-    /// Phrase du solde. Le sens suit la valeur arrondie à la minute, comme la durée
-    /// annoncée : +20 s s'affiche « 0h00 », c'est donc le message « solde à zéro »
-    /// et non « 0 minute d'avance ».
-    static func message(overtimeSeconds: Int, duration: String) -> String {
-        let minutes = HoursFormatter.roundedMinutes(seconds: Double(overtimeSeconds))
-        if minutes > 0 {
+    /// Phrase du solde. Le sens suit le même arrondi que la durée `duration`, pour
+    /// ne jamais annoncer « 0h00 d'avance » ni « à zéro » à côté de « 0.01 h » :
+    /// - `useDecimalHours` à `false` (heures-minutes, et toujours pour la voix) :
+    ///   arrondi à la minute ; +20 s s'écrit « 0h00 », d'où le message « à zéro » ;
+    /// - `useDecimalHours` à `true` : arrondi au centième d'heure, comme
+    ///   `HoursFormatter.decimalText` ; +20 s s'écrit « 0.01 h », d'où un message positif.
+    static func message(overtimeSeconds: Int, duration: String, useDecimalHours: Bool) -> String {
+        let rounded = useDecimalHours
+            ? Int((Double(overtimeSeconds) / 3600 * 100).rounded())
+            : HoursFormatter.roundedMinutes(seconds: Double(overtimeSeconds))
+        if rounded > 0 {
             return "siri.dialog.overtime.positive".localized(duration)
-        } else if minutes < 0 {
+        } else if rounded < 0 {
             return "siri.dialog.overtime.negative".localized(duration)
         }
         return "siri.dialog.overtime.zero".localized

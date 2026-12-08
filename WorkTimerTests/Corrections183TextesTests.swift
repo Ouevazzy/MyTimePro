@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import PDFKit
 import Testing
 @testable import WorkTimer
 
@@ -21,18 +22,45 @@ struct Corrections183TextesTests {
 
     // MARK: - Siri : solde d'heures
 
-    @Test("Siri : un solde qui s'arrondit à 0 minute donne le message « à zéro »", arguments: [20, -20, 29, -29, 0])
+    @Test("Siri (heures-minutes) : un solde qui s'arrondit à 0 minute donne le message « à zéro »", arguments: [20, -20, 29, -29, 0])
     func siriZeroUsesRoundedMinutes(seconds: Int) {
-        #expect(GetOvertimeIntent.message(overtimeSeconds: seconds, duration: "X")
+        #expect(GetOvertimeIntent.message(overtimeSeconds: seconds, duration: "X", useDecimalHours: false)
             == "siri.dialog.overtime.zero".localized)
     }
 
-    @Test("Siri : le sens suit la valeur arrondie à la minute")
+    @Test("Siri (heures-minutes) : le sens suit la valeur arrondie à la minute")
     func siriSignFollowsRoundedValue() {
-        #expect(GetOvertimeIntent.message(overtimeSeconds: 40, duration: "X")
+        #expect(GetOvertimeIntent.message(overtimeSeconds: 40, duration: "X", useDecimalHours: false)
             == "siri.dialog.overtime.positive".localized("X"))
-        #expect(GetOvertimeIntent.message(overtimeSeconds: -3600, duration: "X")
+        #expect(GetOvertimeIntent.message(overtimeSeconds: -3600, duration: "X", useDecimalHours: false)
             == "siri.dialog.overtime.negative".localized("X"))
+    }
+
+    @Test("Siri (décimal) : 20 s s'affichent « 0.01 h », le message suit le centième d'heure")
+    func siriDecimalUsesHundredths() {
+        #expect(GetOvertimeIntent.message(overtimeSeconds: 20, duration: "X", useDecimalHours: true)
+            == "siri.dialog.overtime.positive".localized("X"))
+        #expect(GetOvertimeIntent.message(overtimeSeconds: -20, duration: "X", useDecimalHours: true)
+            == "siri.dialog.overtime.negative".localized("X"))
+        // 17 s = 0,0047 h : « 0.00 h », donc solde à zéro.
+        for seconds in [0, 17, -17] {
+            #expect(GetOvertimeIntent.message(overtimeSeconds: seconds, duration: "X", useDecimalHours: true)
+                == "siri.dialog.overtime.zero".localized, "\(seconds) s")
+        }
+    }
+
+    @Test("Siri : le message a le signe du solde écrit par le formateur partagé", arguments: [false, true])
+    func siriMessageMatchesFormatterSign(useDecimalHours: Bool) {
+        // Locale fixe : signe « - » ASCII quel que soit le simulateur.
+        let formatter = HoursFormatter(useDecimalHours: useDecimalHours, locale: Locale(identifier: "en_US_POSIX"))
+        for seconds in [-3600, -40, -30, -29, -20, -18, -17, 0, 17, 18, 20, 29, 30, 40, 3600] {
+            let shown = formatter.string(seconds: seconds, signed: true)
+            let expected = shown.hasPrefix("+") ? "siri.dialog.overtime.positive".localized("X")
+                : shown.hasPrefix("-") ? "siri.dialog.overtime.negative".localized("X")
+                : "siri.dialog.overtime.zero".localized
+            #expect(GetOvertimeIntent.message(overtimeSeconds: seconds, duration: "X", useDecimalHours: useDecimalHours)
+                == expected, "\(seconds) s affichées « \(shown) »")
+        }
     }
 
     @Test("Siri (français) : pas de « heures d'heures »")
@@ -58,11 +86,68 @@ struct Corrections183TextesTests {
         #expect(!TimesheetExportView.hourFormatLabel(decimal: decimal).contains("%@"))
     }
 
-    @Test("Rapport PDF : l'exemple vient du formateur du rapport", arguments: [false, true])
-    func pdfReportExample(decimal: Bool) {
-        let example = PDFService.shared.formatHours(8.5, useDecimal: decimal)
+    /// Exemple entre parenthèses du libellé PDF, extrait autour du « %@ » du catalogue.
+    private func pdfLabelExample(decimal: Bool) throws -> String {
+        let label = PDFExportView.hourFormatLabel(decimal: decimal, format: .pdf)
         let key = decimal ? "export.hourFormat.decimal" : "export.hourFormat.standard"
-        #expect(PDFExportView.hourFormatLabel(decimal: decimal, format: .pdf) == key.localized(example))
+        let parts = key.localized.components(separatedBy: "%@")
+        try #require(parts.count == 2, "\(key) : un seul « %@ » attendu")
+        try #require(label.hasPrefix(parts[0]) && label.hasSuffix(parts[1]), "\(label)")
+        return String(label.dropFirst(parts[0].count).dropLast(parts[1].count))
+    }
+
+    @Test("Rapport PDF : l'exemple est le texte que le tableau du PDF écrit pour 8,5 h", arguments: [false, true])
+    func pdfReportExample(decimal: Bool) throws {
+        let example = try pdfLabelExample(decimal: decimal)
+        let otherExample = try pdfLabelExample(decimal: !decimal)
+        #expect(!example.isEmpty)
+
+        // Rapport mensuel réel : une journée de 8,5 h et une de 1 h, sans solde.
+        // Le total (9,5 h) et la moyenne (4,75 h) diffèrent : seul le tableau
+        // des journées écrit 8,5 h.
+        let calendar = Calendar.current
+        let first = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 12)))
+        let second = try #require(calendar.date(byAdding: .day, value: 1, to: first))
+        let workDays = [
+            WorkDay(date: first, totalHours: 8.5, overtimeSeconds: 0, type: .work),
+            WorkDay(date: second, totalHours: 1, overtimeSeconds: 0, type: .work)
+        ]
+        var theme = PDFService.PDFTheme()
+        theme.useDecimalHours = decimal
+        theme.includeSummaryCharts = false
+        let data = try #require(PDFService.shared.generateReport(for: first, workDays: workDays, theme: theme))
+        let text = try #require(PDFDocument(data: data)?.string)
+        #expect(text.contains(example), "« \(example) » absent du PDF")
+        #expect(!text.contains(otherExample), "« \(otherExample) » (autre format) présent dans le PDF")
+
+        // Textes attendus en clair pour la langue du rapport (celle de l'app) ;
+        // le séparateur décimal suit la région du rapport.
+        let language = Bundle.main.preferredLocalizations.first ?? "fr"
+        let separator = PDFService.shared.reportLocale.decimalSeparator ?? "."
+        let expected: [String: (standard: String, decimal: String)] = [
+            "fr": ("Standard (8h30)", "Décimal (8\(separator)50 h)"),
+            "en": ("Standard (8h 30m)", "Decimal (8\(separator)50 h)"),
+            "de": ("Standard (8 h 30 min)", "Dezimal (8\(separator)50 h)"),
+            "de-CH": ("Standard (8 h 30 min)", "Dezimal (8\(separator)50 h)")
+        ]
+        let strings = try #require(expected[language], "Langue non prévue : \(language)")
+        #expect(PDFExportView.hourFormatLabel(decimal: decimal, format: .pdf)
+            == (decimal ? strings.decimal : strings.standard))
+    }
+
+    @Test("Rapport PDF (français, France) : « 8h30 » et « 8,50 h »")
+    func pdfFrenchReportStrings() throws {
+        let fr = try bundle("fr")
+        let locale = PDFService.reportLocale(language: "fr", region: Locale.Region("FR"))
+        // Même formateur que PDFService.formatHours, avec la langue et la région fixées.
+        let standard = HoursFormatter(useDecimalHours: false, locale: locale, bundle: fr).string(hours: 8.5)
+        let decimal = HoursFormatter(useDecimalHours: true, locale: locale, bundle: fr).string(hours: 8.5)
+        #expect(standard == "8h30")
+        #expect(decimal == "8,50 h")
+        let standardFormat = fr.localizedString(forKey: "export.hourFormat.standard", value: nil, table: nil)
+        let decimalFormat = fr.localizedString(forKey: "export.hourFormat.decimal", value: nil, table: nil)
+        #expect(String(format: standardFormat, standard) == "Standard (8h30)")
+        #expect(String(format: decimalFormat, decimal) == "Décimal (8,50 h)")
     }
 
     @Test("Rapport CSV : l'exemple figure tel quel dans le fichier", arguments: [false, true])
