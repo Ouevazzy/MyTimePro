@@ -1,13 +1,13 @@
 //
 //  WorkWeek.swift
-//  WorkTimer + WorkTimerWidget
+//  WorkTimer + WorkTimerWidget + WorkTimerWatch
 //
 //  Calendrier de semaine unique de l'app et du widget : semaine ISO 8601,
 //  du lundi au dimanche, la semaine 1 étant celle qui contient le premier
 //  jeudi de l'année (règle suisse et européenne). L'accueil, la liste, le
 //  calendrier, la feuille d'heures, Siri et le widget comptent ainsi les mêmes
 //  semaines, quelle que soit la région du téléphone (dimanche aux États-Unis).
-//  Ce fichier est compilé dans les deux cibles.
+//  Ce fichier est compilé dans l'app, le widget et la montre.
 //
 
 import Foundation
@@ -37,5 +37,14 @@ extension Calendar {
         guard let first = rules.dateInterval(of: .weekOfYear, for: date),
               let second = rules.dateInterval(of: .weekOfYear, for: other) else { return false }
         return first.start == second.start
+    }
+
+    /// Heures « cette semaine » calculées à `computedAt`, telles qu'elles valent à `now` :
+    /// dès la semaine suivante, la nouvelle semaine part de zéro (résumé reçu par la
+    /// montre, comme le widget qui écarte un instantané d'une autre semaine).
+    /// Sans date connue, la valeur reçue est gardée.
+    func currentWeekHours(_ hours: Double, computedAt: Date?, now: Date) -> Double {
+        guard let computedAt else { return hours }
+        return isDate(computedAt, inSameWorkWeekAs: now) ? hours : 0
     }
 }

@@ -18,12 +18,15 @@ struct WatchSummaryView: View {
                     color: link.overtimeSeconds < 0 ? Color("NegativeBalance") : Color("PositiveBalance"),
                     icon: "clock.arrow.circlepath"
                 )
-                summaryRow(
-                    title: "watch.summary.week".loc,
-                    value: WatchFormat.hours(link.weeklyHours, decimal: link.useDecimalHours),
-                    color: .blue,
-                    icon: "briefcase.fill"
-                )
+                // Réévaluée chaque minute : passé minuit le dimanche, la semaine repart de zéro.
+                TimelineView(.everyMinute) { context in
+                    summaryRow(
+                        title: "watch.summary.week".loc,
+                        value: WatchFormat.hours(link.currentWeeklyHours(at: context.date), decimal: link.useDecimalHours),
+                        color: .blue,
+                        icon: "briefcase.fill"
+                    )
+                }
                 summaryRow(
                     title: "watch.summary.vacation".loc,
                     value: WatchFormat.days(link.vacationBalance),

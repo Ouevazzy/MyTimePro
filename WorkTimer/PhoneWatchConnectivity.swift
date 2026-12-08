@@ -29,6 +29,8 @@ enum WatchKeys {
     // Résumé poussé vers la montre
     static let overtimeSeconds = "overtimeSeconds"
     static let weeklyHours = "weeklyHours"
+    /// Moment du calcul du résumé : « cette semaine » ne vaut que pour sa semaine.
+    static let summaryDate = "summaryDate"
     static let vacationBalance = "vacationBalance"
     static let timerActive = "timerActive"
     static let timerStart = "timerStart"
@@ -117,6 +119,11 @@ final class PhoneWatchConnectivity: NSObject, WCSessionDelegate {
         // Rend chaque contexte unique : si un arrêt est refusé, la montre doit
         // recevoir l'état inchangé pour annuler son affichage optimiste.
         payload["sentAt"] = Date().timeIntervalSince1970
+        // Le cache peut dater de la semaine passée (app réveillée en arrière-plan le lundi) :
+        // la montre se fie à la date du calcul, pas à celle de l'envoi.
+        if let summaryDate = SiriShortcutsHelper.shared.cachedSummaryDate() {
+            payload[WatchKeys.summaryDate] = summaryDate.timeIntervalSince1970
+        }
 
         payload["lastTimerCommandID"] = UserDefaults.standard.string(forKey: "watch.lastTimerCommandID")
         try? session.updateApplicationContext(payload)

@@ -25,6 +25,8 @@ enum WatchKeys {
 
     static let overtimeSeconds = "overtimeSeconds"
     static let weeklyHours = "weeklyHours"
+    /// Moment du calcul du résumé : « cette semaine » ne vaut que pour sa semaine.
+    static let summaryDate = "summaryDate"
     static let vacationBalance = "vacationBalance"
     static let timerActive = "timerActive"
     static let timerStart = "timerStart"
@@ -48,6 +50,8 @@ final class WatchLink: NSObject, WCSessionDelegate {
     // Résumé reçu de l'iPhone
     var overtimeSeconds: Int = 0
     var weeklyHours: Double = 0
+    /// Moment du calcul de `weeklyHours` sur l'iPhone (à défaut, celui de l'envoi).
+    var summaryDate: Date?
     var vacationBalance: Double = 0
     var useDecimalHours: Bool = false
     var currencyCode: String = "EUR"
@@ -99,6 +103,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }
         session.delegate = self
         session.activate()
+    }
+
+    /// Heures de la semaine en cours : le résumé reçu un vendredi ne vaut plus le lundi,
+    /// même réappliqué au lancement, tant que l'iPhone n'a pas envoyé la nouvelle semaine.
+    func currentWeeklyHours(at now: Date = Date()) -> Double {
+        Calendar.workWeek.currentWeekHours(weeklyHours, computedAt: summaryDate, now: now)
     }
 
     // MARK: - Calcul du temps écoulé (identique à l'iPhone)
@@ -302,7 +312,11 @@ final class WatchLink: NSObject, WCSessionDelegate {
     private func apply(_ context: [String: Any]) {
         Task { @MainActor in
             if let v = context[WatchKeys.overtimeSeconds] as? Int { overtimeSeconds = v }
-            if let v = context[WatchKeys.weeklyHours] as? Double { weeklyHours = v }
+            if let v = context[WatchKeys.weeklyHours] as? Double {
+                weeklyHours = v
+                let computedAt = context[WatchKeys.summaryDate] as? Double ?? context["sentAt"] as? Double
+                summaryDate = computedAt.map(Date.init(timeIntervalSince1970:))
+            }
             if let v = context[WatchKeys.vacationBalance] as? Double { vacationBalance = v }
             if let v = context[WatchKeys.useDecimalHours] as? Bool { useDecimalHours = v }
             if let v = context[WatchKeys.currencyCode] as? String { currencyCode = v }

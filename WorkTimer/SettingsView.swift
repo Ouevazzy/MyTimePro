@@ -500,16 +500,34 @@ struct SettingsView: View {
 
     private func resetAllData() {
         do {
-            // ✅ Suppression en lot : pas de chargement de toute la base en mémoire
-            try modelContext.delete(model: WorkDay.self)
-            try modelContext.save()
-            settings.resetToDefaults()
-            // ✅ Les stats en cache ne survivent pas au reset ; widget, montre et écrans suivent
-            WorkDayRepository(modelContext: modelContext).publishChanges()
+            try Self.eraseAllData(in: modelContext, settings: settings)
         } catch {
             modelContext.rollback()
             ErrorManager.shared.handleDataError("error.deletion".localized(error.localizedDescription))
         }
+    }
+
+    /// « Tout effacer » sans l'interface : journées, réglages, chrono en cours et
+    /// commandes Siri en attente. Si la suppression échoue, rien d'autre n'est touché.
+    static func eraseAllData(
+        in modelContext: ModelContext,
+        settings: UserSettings,
+        timer: TimerManager = .shared,
+        pendingSiriActions defaults: UserDefaults = .standard
+    ) throws {
+        // ✅ Suppression en lot : pas de chargement de toute la base en mémoire
+        try modelContext.delete(model: WorkDay.self)
+        try modelContext.save()
+        settings.resetToDefaults()
+        // ✅ Une session en cours recréerait une journée au départ : le chrono repart de
+        // zéro, et widget Chrono, Centre de contrôle, montre et rappel de chrono oublié suivent.
+        timer.reset()
+        // Une commande Siri déposée avant l'effacement ne doit pas s'appliquer après.
+        for action in PendingSiriAction.allCases {
+            _ = action.consume(in: defaults)
+        }
+        // ✅ Les stats en cache ne survivent pas au reset ; widget, montre et écrans suivent
+        WorkDayRepository(modelContext: modelContext).publishChanges()
     }
 
     /// Exporte toutes les journées en CSV puis ouvre la feuille de partage.
